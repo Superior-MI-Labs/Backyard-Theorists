@@ -1,0 +1,21 @@
+URRT / Archive 06
+Historical source period: 2026-11-28_to_29
+Publication on Backyard Theorists: 2026-11-29
+Author: Emerson F. Dowell
+Archive stage numbers are editorial snapshots, not official theory versions.
+This is an AI-assisted editorial source inventory, not the original manuscript. Definitions and claims are paraphrases. The originals remain in the approved archival package; sources marked not hosted are references, not downloadable attachments. Scientific claims are not independently validated.
+
+Research Note 01 — Testing recursive field organization (working draft)
+  research-note-01.pdf — Not hosted in this release
+Research Note 01 — original LaTeX source as inert text
+  research-note-01-source.txt — Not hosted in this release
+Experimental package v0.20 — README.md
+  v20-readme.md — Not hosted in this release
+Experimental package v0.21 — texture_controls.csv
+  v21-texture_controls.csv — Not hosted in this release
+Experimental package v0.21 — run.log
+  v21-run-log.txt — Not hosted in this release
+Experimental package v0.21 — README.md
+  v21-readme.md — Hosted text
+Experimental package v0.21 — running.csv
+  v21-running.csv — Not hosted in this release

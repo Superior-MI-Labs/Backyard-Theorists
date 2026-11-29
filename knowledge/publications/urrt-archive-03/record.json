@@ -1,0 +1,84 @@
+{
+  "id": "urrt-archive-03",
+  "work_id": "urrt",
+  "version": "Archive 03 | 2025-12-01_to_12-31",
+  "supersedes": "urrt-archive-02",
+  "title": "Universal Resonance & Recursion Theory — Deterministic coherence and measurement",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Science",
+  "summary": "The cosmological axioms and deterministic ontology are followed by a more operational entanglement-persistence and measurement proposal. The historical consciousness and determinism assertions are preserved as conjecture; the measurement work is a distinct research direction.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "field",
+      "key": "physics:field",
+      "term": "One-Field",
+      "definition": "Topologically unified informational continuum described as a Universal Conscious Learner.",
+      "source": "AI-assisted extraction/paraphrase; deterministic-coherence.txt (Documents/2025/2025-12/2025-12-15__Universal Resonance & Recursion Theory (URRT)_ The Unified Ontology of Deterministic Coherence.docx) — The One-Field and the Self-Referential Act"
+    },
+    {
+      "id": "recursion",
+      "key": "physics:recursion",
+      "term": "Recursion",
+      "definition": "The field’s intrinsic process of self-reflection and self-renewal.",
+      "source": "AI-assisted extraction/paraphrase; deterministic-coherence.txt (Documents/2025/2025-12/2025-12-15__Universal Resonance & Recursion Theory (URRT)_ The Unified Ontology of Deterministic Coherence.docx) — The One-Field and the Self-Referential Act"
+    },
+    {
+      "id": "coherence",
+      "key": "physics:coherence",
+      "term": "Coherence",
+      "definition": "The organizing constraint that stabilizes subjective potential into objective form in the deterministic ontology.",
+      "source": "AI-assisted extraction/paraphrase; deterministic-coherence.txt (Documents/2025/2025-12/2025-12-15__Universal Resonance & Recursion Theory (URRT)_ The Unified Ontology of Deterministic Coherence.docx) — The Subjective Validation Dynamic"
+    },
+    {
+      "id": "measurement",
+      "key": "physics:measurement",
+      "term": "Measurement / recordability",
+      "definition": "The interface research distinguishes state, coupling and recordability, proposing tunable measurement and persistence tests.",
+      "source": "AI-assisted extraction/paraphrase; entanglement-persistence.txt (Google Docs export, December 2025) — manuscript scope"
+    }
+  ],
+  "claims": [
+    {
+      "id": "determinism",
+      "kind": "interpretation",
+      "text": "The treatise treats consciousness as fundamental, spacetime as emergent, and determinism as axiomatic.",
+      "source": "AI-assisted extraction/paraphrase; deterministic-coherence.txt (Documents/2025/2025-12/2025-12-15__Universal Resonance & Recursion Theory (URRT)_ The Unified Ontology of Deterministic Coherence.docx) — Preamble"
+    },
+    {
+      "id": "conscious-field",
+      "kind": "hypothesis",
+      "text": "The One-Field is proposed as a universal conscious learner whose intrinsic operation is recursion.",
+      "source": "AI-assisted extraction/paraphrase; deterministic-coherence.txt (Documents/2025/2025-12/2025-12-15__Universal Resonance & Recursion Theory (URRT)_ The Unified Ontology of Deterministic Coherence.docx) — The One-Field and the Self-Referential Act"
+    },
+    {
+      "id": "measurement-protocol",
+      "kind": "hypothesis",
+      "text": "Entanglement persistence and tunable readout are research targets; the manuscript’s engineering work does not establish a new physical theory.",
+      "source": "AI-assisted extraction/paraphrase; entanglement-persistence.txt (Google Docs export, December 2025) — manuscript scope"
+    }
+  ],
+  "relations": [
+    {
+      "from": "urrt-archive-03#field",
+      "target": "urrt-archive-02#field",
+      "type": "extends",
+      "source": "The December ontology adds a conscious learner and deterministic interpretation to the earlier One-Field description.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    }
+  ],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    }
+  ]
+}

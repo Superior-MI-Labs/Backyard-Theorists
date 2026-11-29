@@ -1,0 +1,86 @@
+{
+  "id": "urrt-archive-04",
+  "work_id": "urrt",
+  "version": "Archive 04 | 2026-01-01_to_09-10",
+  "supersedes": "urrt-archive-03",
+  "title": "Universal Resonance & Recursion Theory — Expansion as accumulated relation",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Science",
+  "summary": "The April manuscript reframes matter as stabilized relation and interaction as trace-producing local change. It explicitly describes the framework as speculative and not a replacement for established physics; subsequent technical materials are supporting artifacts, not new confirmed theory versions.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "field",
+      "key": "physics:field",
+      "term": "Source / total field",
+      "definition": "Source is the total field rather than a separate location to which matter returns.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Core Claim"
+    },
+    {
+      "id": "matter",
+      "key": "physics:matter",
+      "term": "Matter",
+      "definition": "Stabilized relation: organized form able to hold tension, carry trace and shape local observation.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Core Claim"
+    },
+    {
+      "id": "relation",
+      "key": "physics:relation",
+      "term": "Accumulated relation",
+      "definition": "Interaction leaves trace, alters relation and reshapes what future observation can express.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Interaction, Data, and Value Update"
+    },
+    {
+      "id": "recursion",
+      "key": "physics:recursion",
+      "term": "Recursive fold",
+      "definition": "Nervous systems are proposed as specialized recursive folds that retain traces, compare and render local relational structure.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Nervous Systems as Specialized Interpretation Nodes"
+    }
+  ],
+  "claims": [
+    {
+      "id": "trace",
+      "kind": "hypothesis",
+      "text": "Every interaction is proposed to leave trace and alter relation, changing future possible observation.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Interaction, Data, and Value Update"
+    },
+    {
+      "id": "bounded-interpretation",
+      "kind": "interpretation",
+      "text": "The manuscript states that it does not prove a unified mind, derive cosmology from first principles, or replace established physics.",
+      "source": "AI-assisted extraction/paraphrase; accumulated-relation.txt (Documents/2026/2026-04/2026-04-15__Urrt Expansion As Accumulated Relation.docx) — Limit"
+    }
+  ],
+  "relations": [
+    {
+      "from": "urrt-archive-04#matter",
+      "target": "urrt-archive-02#matter",
+      "type": "related",
+      "source": "April describes matter as stabilized relation instead of literal trapped light; historical interpretations need not be equivalent.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    },
+    {
+      "from": "urrt-archive-04#bounded-interpretation",
+      "target": "urrt-archive-03#determinism",
+      "type": "related",
+      "source": "April explicitly limits the interpretation; the earlier ontology was asserted much more strongly.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    }
+  ],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    }
+  ]
+}

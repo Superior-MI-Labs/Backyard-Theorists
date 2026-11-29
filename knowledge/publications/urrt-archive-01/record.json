@@ -1,0 +1,62 @@
+{
+  "id": "urrt-archive-01",
+  "work_id": "urrt",
+  "version": "Archive 01 | 2025-07-24_to_09-30",
+  "supersedes": null,
+  "title": "Universal Resonance & Recursion Theory — Early resonance and recursive reality",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Philosophy",
+  "summary": "Antecedent writings link resonance, recursive reality, consciousness and light within a philosophical/spiritual framework. These are historical conjectures, not established physical or medical findings.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "recursion",
+      "key": "physics:recursion",
+      "term": "Recursion",
+      "definition": "Self-reflective repeating patterns of consciousness, perception and responsive interaction.",
+      "source": "AI-assisted extraction/paraphrase; recursive-reality-2025-07-27.txt (Documents/2025/2025-07/2025-07-27__Chapter 3 - Recursive Reality Doc.docx) — Introduction"
+    },
+    {
+      "id": "coherence",
+      "key": "physics:coherence",
+      "term": "Coherence",
+      "definition": "Alignment and synchronization associated with the manifestation of experience in the early philosophical account.",
+      "source": "AI-assisted extraction/paraphrase; recursive-reality-2025-07-27.txt (Documents/2025/2025-07/2025-07-27__Chapter 3 - Recursive Reality Doc.docx) — Reality Rendered Through Observer Resonance"
+    },
+    {
+      "id": "light",
+      "key": "physics:light",
+      "term": "Light",
+      "definition": "Proposed self-recursive intelligence and carrier of intention, awareness and vibrational patterns.",
+      "source": "AI-assisted extraction/paraphrase; recursive-reality-2025-07-27.txt (Documents/2025/2025-07/2025-07-27__Chapter 3 - Recursive Reality Doc.docx) — Light as Self-Recursive Intelligence"
+    }
+  ],
+  "claims": [
+    {
+      "id": "recursive-reality",
+      "kind": "interpretation",
+      "text": "Reality is proposed as recursively emerging through consciousness, intentional observation and responsive interaction.",
+      "source": "AI-assisted extraction/paraphrase; recursive-reality-2025-07-27.txt (Documents/2025/2025-07/2025-07-27__Chapter 3 - Recursive Reality Doc.docx) — Introduction"
+    },
+    {
+      "id": "intelligent-light",
+      "kind": "hypothesis",
+      "text": "Light is proposed as self-aware and responsive to consciousness and intention; this is a historical speculative claim, not established physics.",
+      "source": "AI-assisted extraction/paraphrase; recursive-reality-2025-07-27.txt (Documents/2025/2025-07/2025-07-27__Chapter 3 - Recursive Reality Doc.docx) — Light as Self-Recursive Intelligence"
+    }
+  ],
+  "relations": [],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    }
+  ]
+}

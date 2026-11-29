@@ -1,0 +1,15 @@
+URRT / Archive 02
+Historical source period: 2025-10-01_to_11-30
+Publication on Backyard Theorists: 2026-11-29
+Author: Emerson F. Dowell
+Archive stage numbers are editorial snapshots, not official theory versions.
+This is an AI-assisted editorial source inventory, not the original manuscript. Definitions and claims are paraphrases. The originals remain in the approved archival package; sources marked not hosted are references, not downloadable attachments. Scientific claims are not independently validated.
+
+Framework 2.1 — text extraction
+  framework-2-1.txt — Not hosted in this release
+URRT summary — text extraction
+  formal-summary.txt — Not hosted in this release
+Notation Card — text extraction
+  notation-card-2025-10-05.txt — Not hosted in this release
+Historical field formalism — page 1 (illustration)
+  field-formalism-page-1.png — Not hosted in this release

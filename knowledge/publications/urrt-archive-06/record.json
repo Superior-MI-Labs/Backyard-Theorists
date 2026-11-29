@@ -1,0 +1,130 @@
+{
+  "id": "urrt-archive-06",
+  "work_id": "urrt",
+  "version": "Archive 06 | 2026-11-28_to_29",
+  "supersedes": "urrt-archive-05",
+  "title": "Universal Resonance & Recursion Theory — Recursive field organization and numerical controls",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Science",
+  "summary": "The latest recovered research moves toward falsifiable model-specific tests of localization, topology, particle masses, and flavor. Exact conjugation fails as a proton/electron assignment; later reference-model and toy-matrix tests do not derive observed particle masses from independent microscopic inputs.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "field",
+      "key": "physics:field",
+      "term": "Self-interacting field",
+      "definition": "Underlying field organization is a research conjecture; the complex scalar reference model and Faddeev–Skyrme control are distinct existing models.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — Abstract, §§1, 5, 9"
+    },
+    {
+      "id": "phase",
+      "key": "physics:phase",
+      "term": "Phase conjugation",
+      "definition": "Complex conjugation reverses the reference model’s global phase current while preserving its energy.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §2"
+    },
+    {
+      "id": "matter",
+      "key": "physics:matter",
+      "term": "Localized configuration",
+      "definition": "A possible localized dynamical mode, not a particle identity unless a model derives the relevant observables.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §§4–6"
+    },
+    {
+      "id": "topology",
+      "key": "physics:topology",
+      "term": "Hopf topology",
+      "definition": "Integer linking invariant in the unit-vector Faddeev–Skyrme control; scaling stability alone is not full stability.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §5"
+    },
+    {
+      "id": "coherence",
+      "key": "physics:coherence",
+      "term": "Coherence terminology",
+      "definition": "The preceding operational distinctions remain necessary; no universal scalar is supplied by these numerical controls.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §§8–9; stage 05 foundation"
+    },
+    {
+      "id": "rank-lifting",
+      "key": "physics:flavor",
+      "term": "Recursive rank lifting",
+      "definition": "A toy positive-semidefinite matrix uses rank-one contributions of a generator Krylov sequence to produce a conditional hierarchy.",
+      "source": "AI-assisted extraction/paraphrase; v20-readme.md — Motivation and scope"
+    },
+    {
+      "id": "quark-lepton",
+      "key": "physics:flavor",
+      "term": "Quark–lepton linkage control",
+      "definition": "Reduced Standard Model running and a restricted two-family texture are used as controls, not a new unification model.",
+      "source": "AI-assisted extraction/paraphrase; v21-readme.md — opening and Exact bound"
+    }
+  ],
+  "claims": [
+    {
+      "id": "conjugation-no-go",
+      "kind": "mathematical",
+      "text": "In the specified ungauged complex scalar reference model, conjugate localized rest configurations have equal energy. Their direct identification with proton and electron would predict mass ratio 1 rather than approximately 1836.15.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §§2–3"
+    },
+    {
+      "id": "topology-control",
+      "kind": "mathematical",
+      "text": "The Hopf control admits a scale minimum for fixed shape; opposite Hopf signs preserve energy and cannot alone explain the mass asymmetry.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §5"
+    },
+    {
+      "id": "rank-lifting-control",
+      "kind": "mathematical",
+      "text": "The v0.20 toy matrix gives conditional hierarchical eigenvalue suppression but no independent observed mass-ratio prediction; the tested discrete directions do not reproduce the electron mass.",
+      "source": "AI-assisted extraction/paraphrase; v20-readme.md — Conclusion"
+    },
+    {
+      "id": "texture-bound",
+      "kind": "mathematical",
+      "text": "The restricted two-family block in v0.21 yields a double-ratio upper bound of 9 for k=3; the manuscript reports a tighter bound near 8.217 at its reference z. This is not a bound on all unification models.",
+      "source": "AI-assisted extraction/paraphrase; v21-readme.md — Exact bound"
+    },
+    {
+      "id": "no-complete-action",
+      "kind": "interpretation",
+      "text": "The research note states that no governing URRT action yet derives the full particle spectrum, measurement rule, interactions and dynamical spacetime metric.",
+      "source": "AI-assisted extraction/paraphrase; research-note-01-source.txt — §9"
+    }
+  ],
+  "relations": [
+    {
+      "from": "urrt-archive-06#field",
+      "target": "urrt-archive-05#field",
+      "type": "related",
+      "source": "The current controls specify separate existing state spaces and dynamics; they do not prove the substrate.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    },
+    {
+      "from": "urrt-archive-06#conjugation-no-go",
+      "target": "urrt-archive-05#minimal-thesis",
+      "type": "related",
+      "source": "The no-go result narrows one candidate mechanism without rejecting the broad organizational conjecture.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    }
+  ],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    },
+    {
+      "file": "v21-readme.md",
+      "label": "Experimental package v0.21 — README.md",
+      "rights": "Author-approved publication; all rights reserved"
+    }
+  ]
+}

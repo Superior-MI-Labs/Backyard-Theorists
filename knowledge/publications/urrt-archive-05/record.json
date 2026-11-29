@@ -1,0 +1,120 @@
+{
+  "id": "urrt-archive-05",
+  "work_id": "urrt",
+  "version": "Archive 05 | 2026-11-20",
+  "supersedes": "urrt-archive-04",
+  "title": "Universal Resonance & Recursion Theory — URRT 3.0 correspondence and claim audit",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Science",
+  "summary": "The scientific foundation adopts correspondence before competition and separates phase, amplitude, coherence, and synchronization by operational meaning. The common substrate remains a hypothesis, and historical propositions are reviewed and classified rather than assumed correct.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "field",
+      "key": "physics:field",
+      "term": "Field",
+      "definition": "Quantity or operator-valued object over a domain with specified transformations and dynamics; one ultimate substrate is not established.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    },
+    {
+      "id": "phase",
+      "key": "physics:phase",
+      "term": "Phase",
+      "definition": "Relative angle of a complex amplitude or oscillator in a defined representation; global quantum phase is unobservable.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    },
+    {
+      "id": "amplitude",
+      "key": "physics:amplitude",
+      "term": "Amplitude",
+      "definition": "Magnitude associated with a wave, mode or quantum coefficient; not generally energy, density or probability without a model.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    },
+    {
+      "id": "optical-coherence",
+      "key": "physics:coherence",
+      "term": "Optical coherence",
+      "definition": "Stability of phase correlations under specified correlation and visibility measurements.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    },
+    {
+      "id": "quantum-coherence",
+      "key": "physics:coherence",
+      "term": "Quantum coherence",
+      "definition": "Off-diagonal structure relative to a chosen reference basis; distinct from purity and thermodynamic order.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    },
+    {
+      "id": "synchronization",
+      "key": "physics:coherence",
+      "term": "Oscillator synchronization",
+      "definition": "Collective order parameter R = |N⁻¹ Σ exp(iθ_j)| in specified coupled-oscillator models, not a universal coherence scalar.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §4"
+    }
+  ],
+  "claims": [
+    {
+      "id": "correspondence",
+      "kind": "interpretation",
+      "text": "Exact reformulation may be useful without independent empirical confirmation; mathematical equivalence requires proof or explicit invertible mapping.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §§1–2"
+    },
+    {
+      "id": "minimal-thesis",
+      "kind": "hypothesis",
+      "text": "Physical systems may admit a common organizational description through states, phase relations, couplings, dynamics and stable modes; phase-only ontology is separate and high-risk.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_foundational_definitions_v0.1.txt — §3"
+    },
+    {
+      "id": "scalar-revision",
+      "kind": "interpretation",
+      "text": "The audit rejects conflating quantum coherence, oscillator synchronization, energy and gravity without a derived map.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_source_backed_claim_register_v0.1.txt — C06"
+    },
+    {
+      "id": "clock-revision",
+      "kind": "interpretation",
+      "text": "The audit prefers finite-speed operational propagation as the default and calls the older universal tick unresolved or superseded.",
+      "source": "AI-assisted extraction/paraphrase; urrt_phase1_source_backed_claim_register_v0.1.txt — C01, U28"
+    }
+  ],
+  "relations": [
+    {
+      "from": "urrt-archive-05#scalar-revision",
+      "target": "urrt-archive-02#coherence-limit",
+      "type": "contradicts",
+      "source": "Claim audit C06 and operational glossary reject the broad universal C identification as formulated.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    },
+    {
+      "from": "urrt-archive-05#clock-revision",
+      "target": "urrt-archive-02#global-clock",
+      "type": "contradicts",
+      "source": "Audit C01 and U28 distinguish finite-speed local causal propagation from the historical universal tick.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    },
+    {
+      "from": "urrt-archive-05#field",
+      "target": "urrt-archive-03#field",
+      "type": "related",
+      "source": "One substrate becomes an unverified hypothesis rather than an axiomatic conscious continuum.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    }
+  ],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    }
+  ]
+}

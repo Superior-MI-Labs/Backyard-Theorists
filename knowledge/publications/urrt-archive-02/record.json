@@ -1,0 +1,113 @@
+{
+  "id": "urrt-archive-02",
+  "work_id": "urrt",
+  "version": "Archive 02 | 2025-10-01_to_11-30",
+  "supersedes": "urrt-archive-01",
+  "title": "Universal Resonance & Recursion Theory — Framework 2.1 and early formalism",
+  "authors": [
+    {
+      "id": "emerson-f-dowell",
+      "name": "Emerson F. Dowell"
+    }
+  ],
+  "category": "Science",
+  "summary": "URRT proposes a One-Field described through amplitude, phase, coherence and a recursive operator, with interpretations of matter, light, gravity and quantum phenomena. Early mathematical comparisons and visual simulations are exploratory, not independent validation.",
+  "published": "2026-11-29",
+  "license": "All rights reserved",
+  "concepts": [
+    {
+      "id": "field",
+      "key": "physics:field",
+      "term": "One-Field",
+      "definition": "A single self-referential continuum sustaining itself through recursive resonance.",
+      "source": "AI-assisted extraction/paraphrase; framework-2-1.txt (Google Drive Published FB Posts, 2025-10-27 export) — §1"
+    },
+    {
+      "id": "recursion",
+      "key": "physics:recursion",
+      "term": "Recursive resonance operator",
+      "definition": "R maps a field iteration to the next and couples phase, amplitude and coherence.",
+      "source": "AI-assisted extraction/paraphrase; framework-2-1.txt (Google Drive Published FB Posts, 2025-10-27 export) — §1"
+    },
+    {
+      "id": "coherence",
+      "key": "physics:coherence",
+      "term": "Coherence C",
+      "definition": "Order of the wave, described on a scale from 0 to 1; high values are associated with classical behavior and low values with quantum behavior.",
+      "source": "AI-assisted extraction/paraphrase; formal-summary.txt (Google Drive Published FB Posts, 2025-10-27 export) — Key Equation"
+    },
+    {
+      "id": "phase",
+      "key": "physics:phase",
+      "term": "Phase φ",
+      "definition": "Angle of oscillation in the amplitude–phase–coherence representation.",
+      "source": "AI-assisted extraction/paraphrase; formal-summary.txt (Google Drive Published FB Posts, 2025-10-27 export) — Key Equation"
+    },
+    {
+      "id": "amplitude",
+      "key": "physics:amplitude",
+      "term": "Amplitude A",
+      "definition": "Energy magnitude in the historical summary.",
+      "source": "AI-assisted extraction/paraphrase; formal-summary.txt (Google Drive Published FB Posts, 2025-10-27 export) — Key Equation"
+    },
+    {
+      "id": "time",
+      "key": "physics:time",
+      "term": "Time",
+      "definition": "Perception of successive recursion layers; c is described as the global refresh rate.",
+      "source": "AI-assisted extraction/paraphrase; framework-2-1.txt (Google Drive Published FB Posts, 2025-10-27 export) — §§3–4"
+    },
+    {
+      "id": "matter",
+      "key": "physics:matter",
+      "term": "Matter",
+      "definition": "Trapped light, stable standing waves.",
+      "source": "AI-assisted extraction/paraphrase; formal-summary.txt (Google Drive Published FB Posts, 2025-10-27 export) — Everyday meaning"
+    }
+  ],
+  "claims": [
+    {
+      "id": "one-field",
+      "kind": "hypothesis",
+      "text": "Matter, light, time, gravity and consciousness are proposed to arise from stable repeating interference in one field.",
+      "source": "AI-assisted extraction/paraphrase; framework-2-1.txt (Google Drive Published FB Posts, 2025-10-27 export) — §1"
+    },
+    {
+      "id": "global-clock",
+      "kind": "hypothesis",
+      "text": "The speed of light is proposed as a universal recursion clock; the document describes a fixed global refresh rate.",
+      "source": "AI-assisted extraction/paraphrase; framework-2-1.txt (Google Drive Published FB Posts, 2025-10-27 export) — §§3–4"
+    },
+    {
+      "id": "coherence-limit",
+      "kind": "hypothesis",
+      "text": "High C is proposed to represent the GR limit, and low C the quantum limit; a correspondence claim, not a demonstrated derivation.",
+      "source": "AI-assisted extraction/paraphrase; formal-summary.txt (Google Drive Published FB Posts, 2025-10-27 export) — Key Equation"
+    }
+  ],
+  "relations": [
+    {
+      "from": "urrt-archive-02#recursion",
+      "target": "urrt-archive-01#recursion",
+      "type": "related",
+      "source": "The later field operator formalizes a historically philosophical recurring idea; not a mathematical equivalence.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    },
+    {
+      "from": "urrt-archive-02#coherence",
+      "target": "urrt-archive-01#coherence",
+      "type": "related",
+      "source": "Both discuss alignment; definitions remain version-specific.",
+      "attribution": "AI-assisted editorial comparison",
+      "status": "proposed"
+    }
+  ],
+  "assets": [
+    {
+      "file": "source-index.txt",
+      "label": "Historical source inventory and availability",
+      "rights": "AI-assisted editorial inventory; all rights reserved"
+    }
+  ]
+}
