@@ -81,6 +81,11 @@
       "file": "source-index.txt",
       "label": "Historical source inventory and availability",
       "rights": "AI-assisted editorial inventory; all rights reserved"
+    },
+    {
+      "file": "accumulated-relation.txt",
+      "label": "URRT Expansion as Accumulated Relation — text extraction",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }

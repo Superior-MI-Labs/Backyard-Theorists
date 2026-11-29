@@ -6,4 +6,4 @@ Archive stage numbers are editorial snapshots, not official theory versions.
 This is an AI-assisted editorial source inventory, not the original manuscript. Definitions and claims are paraphrases. The originals remain in the approved archival package; sources marked not hosted are references, not downloadable attachments. Scientific claims are not independently validated.
 
 Resonance and Recursive Reality — text extraction
-  recursive-reality-2025-07-27.txt — Not hosted in this release
+  recursive-reality-2025-07-27.txt — Hosted text

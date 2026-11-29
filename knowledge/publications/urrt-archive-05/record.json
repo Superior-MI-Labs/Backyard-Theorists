@@ -115,6 +115,26 @@
       "file": "source-index.txt",
       "label": "Historical source inventory and availability",
       "rights": "AI-assisted editorial inventory; all rights reserved"
+    },
+    {
+      "file": "urrt_phase1_claim_register_v0.1.txt",
+      "label": "URRT Phase1 Claim Register v0.1 — recovered text",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "urrt_phase1_foundational_definitions_v0.1.txt",
+      "label": "URRT Phase1 Foundational Definitions v0.1 — recovered text",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "urrt_phase1_source_backed_claim_register_v0.1.txt",
+      "label": "URRT Phase1 Source Backed Claim Register v0.1 — recovered text",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "urrt_theory_history_checklist.txt",
+      "label": "URRT Theory History Checklist — recovered text",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }

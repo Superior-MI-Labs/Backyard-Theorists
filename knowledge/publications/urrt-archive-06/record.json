@@ -125,6 +125,21 @@
       "file": "v21-readme.md",
       "label": "Experimental package v0.21 — README.md",
       "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "research-note-01-source.txt",
+      "label": "Research Note 01 — original LaTeX source as inert text",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "v20-readme.md",
+      "label": "Experimental package v0.20 — README.md",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "v21-run-log.txt",
+      "label": "Experimental package v0.21 — run.log",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }

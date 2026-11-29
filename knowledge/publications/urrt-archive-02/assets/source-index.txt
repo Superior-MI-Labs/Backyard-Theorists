@@ -8,8 +8,8 @@ This is an AI-assisted editorial source inventory, not the original manuscript. 
 Framework 2.1 — text extraction
   framework-2-1.txt — Not hosted in this release
 URRT summary — text extraction
-  formal-summary.txt — Not hosted in this release
+  formal-summary.txt — Hosted text
 Notation Card — text extraction
-  notation-card-2025-10-05.txt — Not hosted in this release
+  notation-card-2025-10-05.txt — Hosted text
 Historical field formalism — page 1 (illustration)
   field-formalism-page-1.png — Not hosted in this release

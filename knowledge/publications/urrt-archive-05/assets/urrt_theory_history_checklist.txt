@@ -1,0 +1,254 @@
+<PARSED TEXT FOR PAGE: 1 / 4>
+URRT / RESEARCH AUDIT
+
+
+
+URRT THEORY HISTORY & CLAIMS CHECKLIST
+Primary-source reconstruction | Versioned working notes
+Research status: review of accessible historical manuscripts and representative peer-reviewed/agency sources, not an independent
+experimental validation.
+
+
+Scope and evidence standard
+This document inventories the accessible written URRT lineage rather than treating its newest explanation as the
+entire theory. A checked item means the source was reviewed or the claim was identified; it does NOT mean the
+claim was scientifically verified. Early and late variants remain distinct when they conflict. [T#] refers to the source
+register.
+
+Working thesis as stated 20 November 2026: one organizational phase field; relative phase builds emergent
+amplitude; aligned phase corresponds to coherence and unaligned phase to decoherence. This is a proposed
+simplification of earlier A / phase / C formulations, not yet a demonstrated replacement for them.
+
+
+1. Historical trajectory
+                                                                                         Material change or unresolved
+ Period                                      Documents / development
+                                                                                         issue
+
+                                             Long-standing One-Field idea; recursive     Date of earliest manuscript and
+ Before Oct 2025                             resonance, emergence, light and             mathematical priority not
+                                             observer language.                          independently established.
+                                             Framework 2.1: A, phase and C;              Most equations are correspondences,
+                                             recursive operator; 4-D Hall of Mirrors;    not derivations; universal refresh clock
+ Oct 2025
+                                             recursion as time and gravity; claimed      and fixed-c create preferred-clock
+                                             GR/QM matching.                             questions. [T1,T2]
+                                             Axioms 01-13: inside-out observer,
+                                             coherence-induced collapse, identity,       Observer-centric physical collapse and
+ Dec 2025                                    active potential, time, light medium,       FTL contradict later caution unless
+                                             living One-Field. Deterministic ontology;   reformulated. [T3-T5,T8-T12]
+                                             proposed FTL CMDT.
+                                             Entanglement persistence whitepaper:        A stronger engineering direction;
+                                             state, coupling, recordability, weak        explicitly non-FTL Tier A, but must
+ Dec 17 2025
+                                             measurement, QND, resonator, lab            benchmark ordinary decoherence/QND
+                                             protocol.                                   first. [T6]
+                                             Expansion as Accumulated Relation:
+                                             interaction -> trace -> relation ->         More defensible interpretive theory; no
+ Apr 2026                                    constraint -> persistence -> memory;        independent dynamical equations yet.
+                                             explicitly finite-speed local updates and   [T7]
+                                             nonreplacement of physics.
+                                             Current phase-first reduction: phase as
+                                                                                         Requires exact specification of how
+                                             single organizing variable, amplitude
+ Nov 2026                                                                                amplitude, energy, Hilbert space, tensor
+                                             emerging from interference; coherence
+                                                                                         gravity and gauge structure emerge.
+                                             interpreted through alignment.
+
+
+
+
+2. Inventory of core claims
+[x] One-Field / ontological unity A single physical-informational substrate is proposed; no independently defined
+action or field content. [T1,T4,T6,T7]
+
+[x] Recursion / update map Examples use Phi(t+dt)=U(Phi(t)) or Psi_(n+1)=R[Psi_n]; generic maps are common in
+physics and simulation. [T1,T6]
+
+                                                                                                  20 NOV 2026 | DOC 1 / 3 | PAGE 1
+<PARSED TEXT FOR PAGE: 2 / 4>
+URRT / RESEARCH AUDIT
+
+[x] Phase relationships as organizational state Relative phase is central in all versions; it is not yet fixed whether
+phase is a scalar angle, a collection, spinor data, or gauge phase. [T1,T2,T7]
+
+[x] Amplitude, phase and coherence (historical) Framework 2.1 treats them as separate symbols and sometimes
+writes psi=A exp(i phi), C as visibility/purity. [T1,T2]
+
+[x] New phase -> amplitude claim Two or more equal-amplitude phasors can generate a variable sum magnitude;
+full phase-only ontology not yet derived. [Current request]
+
+[x] Coherence as persistence / synchronization Used variously for phase lock, optical visibility, quantum purity,
+entropy, cognitive consistency, physical structure. [T1,T6,T7]
+
+[x] Matter as stable / confined resonance A recognizable analogy with standing waves and order parameters; not
+a derivation of electron, proton or atomic spectra. [T1,T2,T10]
+
+[x] Measurement as interaction and record formation The Dec 17 manuscript distinguishes measurement from
+human eyesight and proposes tunable readout strength. [T6]
+
+[x] Consciousness as physical collapse selector Axioms 03 and 13 posit observer decoding/intentional coherence
+shaping specific outcomes; no controlled evidence or Born-rule model. [T3,T8]
+
+[x] Gravity as coherence / recursion gradient Representations include g ∝ grad C, g=-grad C and replacement
+phase metric; no full GR recovery. [T1,T5,T6,T7]
+
+[x] Entanglement as shared phase / topological relation Conceptual mapping; must preserve Bell correlations
+and no-signalling. [T1,T5,T6]
+
+[x] Time as accumulated recursion Earlier universal tick, later local finite-speed constraint; not yet Lorentz-
+covariant. [T1,T7]
+
+[x] Black holes, no singularity and stored light Simulation concepts and phenomenological horizon functions;
+not sourced by a solved stress-energy/covariant action. [T1,T6]
+
+[x] CMDT / quantum modem Early materials mention instantaneous coherence information; Tier A later explicitly
+does not claim FTL and focuses on stability/readout. [T5,T6]
+
+[x] Faith, soul, intention, universal mind Clearly part of historical URRT; classify separately from experimentally
+established physical claims. [T8,T11,T12]
+
+
+3. Audit of the 13 cosmological axioms
+ Axiom                                      Documented focus                        Current evidence grade
+
+                                                                                    Coordinate observation: legitimate;
+                                            Observer-relative center / originless
+ 01                                                                                 conscious observer as physical center:
+                                            universe
+                                                                                    unsupported.
+                                                                                    Cognitive/perceptual analogy; external
+ 02                                         Inside-out rendering of experience
+                                                                                    physical generation untested.
+                                                                                    No demonstrated threshold/Born law;
+ 03                                         Coherence is collapse                   clashes with decoherence vs outcome
+                                                                                    distinction.
+                                                                                    General feedback systems observable;
+ 04                                         Recursion drives evolution
+                                                                                    no uniquely physical law supplied.
+                                                                                    Informational/network analogy; not
+ 05                                         Identity as coherence loop
+                                                                                    quantum identity proof.
+                                            Continuity constraint and experienced   Psychological/causal analogy; no
+ 06
+                                            time                                    recovery of proper time.
+                                                                                    Ontological postulate, not independently
+ 07                                         One-Field as active potential
+                                                                                    tested.
+                                                                                    Perceptual selectivity analogy; literal
+ 08                                         Resonance selects reality channels
+                                                                                    physical channels untested.
+                                                                                            20 NOV 2026 | DOC 1 / 3 | PAGE 2
+<PARSED TEXT FOR PAGE: 3 / 4>
+URRT / RESEARCH AUDIT
+                                         Light as recursion medium / neural       Light carries information; light as all
+ 09
+                                         decoding                                 forces and cognitive carrier unproven.
+                                                                                  Network / multiscale analogy; not a
+ 10                                      Coherence ecology
+                                                                                  single dynamical law.
+                                                                                  Metaphysical claim; no empirical
+ 11                                      One-Field as literal living mind
+                                                                                  demonstration.
+                                                                                  No evidence of postmortem phase-
+ 12                                      Soul as persistent identity boundary
+                                                                                  locked identity migration.
+                                                                                  Empirical burden very high; needs
+                                         Coherence Engine and intentional
+ 13                                                                               controlled prediction beyond ordinary
+                                         probability
+                                                                                  choices/behavior.
+
+
+
+
+4. Mathematical claims requiring repair
+[x] psi = A exp(i phi) Standard polar decomposition. Correct as a representation of complex scalar amplitude
+where A is independent unless a law eliminates it.
+
+[x] I ~ 1 + C cos(delta phi) Useful fringe fit if C is defined as visibility and balance assumptions hold. C must not
+simultaneously equal arbitrary purity or energy.
+
+[x] C = Tr(rho^2) This is state purity, not a general measure of relative-phase alignment. A pure path-entangled
+composite can have a mixed reduced path state.
+
+[x] E = A^2 C = hbar omega C As a universal energy law it is dimensionally undefined and contradicts pure
+dephasing at fixed energy; normalization and physical units required.
+
+[x] g ~ grad C Requires sign/scale/units and relativistic generalization. Scalar gradient is not Einstein curvature
+tensor.
+
+[x] ds^2 = (dA^2 + dphi^2) / C^2 Needs dimensional scaling, correct Lorentzian signature, coordinate
+transformation law and recovery of measured metric.
+
+[x] C=1 -> GR; C<1 -> QM No derivation. GR and QM coexist in regimes; quantum systems can be highly coherent
+and classical waves can decohere.
+
+[x] No-hiding theorem -> randomness impossible Not valid inference. Information conservation in unitary
+evolution does not logically exclude stochastic measurement outcomes.
+
+
+5. Open verification checklist - next research pass
+[ ] Canonical phase definition Specify domain, physical units, gauge freedom, branch cuts, locality, observables.
+
+[ ] One explicit action and evolution law Write an equation producing phase updates with conserved energy and
+known symmetries.
+
+[ ] Amplitude reconstruction theorem Prove which amplitudes can be expressed via equal-weight phase degrees
+and which cannot; handle nodes and defects.
+
+[ ] Observational calibration Fit two-path interference and partial which-path curves without free case-by-case
+parameters.
+
+[ ] Quantum benchmark Obtain Born frequencies, density-matrix evolution and Bell CHSH results without
+signaling.
+
+[ ] Relativistic benchmark Derive metric, weak-field Newtonian limit, lensing, redshift, waves, frame dragging,
+equivalence principle.
+
+
+
+                                                                                          20 NOV 2026 | DOC 1 / 3 | PAGE 3
+<PARSED TEXT FOR PAGE: 4 / 4>
+URRT / RESEARCH AUDIT
+
+[ ] QFT benchmark Recover spin, charges, gauge groups, scattering, fermion statistics and standard quantum
+fields.
+
+[ ] Source control Maintain a single canonical current manuscript, historic archive and a dated changelog listing
+retired claims.
+
+[ ] Physical experiments Independent datasets, uncertainty, negative controls, pre-registered falsifiers,
+reproducible code.
+
+
+Source register: URRT primary materials
+[T1] Framework 2.1, Oct 2025 Open original source
+
+[T2] URRT & Relationships to Modern Physics, Oct 2025 Open original source
+
+[T3] Cosmological Axioms 01-13, Dec 2025: Axiom 03 Open original source
+
+[T4] The Unified Ontology of Deterministic Coherence, Dec 2025 Open original source
+
+[T5] A Foundational Overview (save 32), Dec 2025 Open original source
+
+[T6] Entanglement Persistence, Measurement, and Interface Architecture, Dec 2025 Open original source
+
+[T7] URRT Expansion as Accumulated Relation, Apr 2026 Open original source
+
+[T8] Cosmological Axiom 13, Dec 2025 Open original source
+
+[T9] Cosmological Axiom 01, Dec 2025 Open original source
+
+[T10] Cosmological Axiom 09, Dec 2025 Open original source
+
+[T11] Cosmological Axiom 11, Dec 2025 Open original source
+
+[T12] Cosmological Axiom 12, Dec 2025 Open original source
+
+
+
+
+                                                                                      20 NOV 2026 | DOC 1 / 3 | PAGE 4

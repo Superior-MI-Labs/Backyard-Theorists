@@ -1,0 +1,102 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,xcolor,hyperref,microtype,fancyhdr}
+\definecolor{navy}{HTML}{15334A}
+\definecolor{muted}{HTML}{536574}
+\hypersetup{colorlinks=true,urlcolor=navy,linkcolor=navy}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\color{muted} URRT / RESEARCH NOTE 01}\fancyhead[R]{\small\color{muted} WORKING DRAFT 0.1}\fancyfoot[L]{\small\color{muted} Hypothesis and validation protocol}\fancyfoot[R]{\thepage}\setlength{\headheight}{15pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\sect}[1]{\par\vspace{5pt}{\large\bfseries\color{navy}#1}\par\nopagebreak}
+\begin{document}
+{\small\color{muted} FOUNDATIONS \quad / \quad 28 NOVEMBER 2026}\par
+{\Huge\bfseries\color{navy} Testing recursive field organization}\par
+{\large A falsifiability framework and initial analytic constraint for URRT}\par
+\vspace{5pt}\hrule\vspace{6pt}
+\textbf{Status.} Exploratory research note; not peer reviewed. No novel experimental result or unified theory is claimed. Authorship and institutional attribution are to be determined before circulation.
+\sect{Abstract}
+URRT proposes that matter and radiation may arise as different organizational states of an underlying self-interacting field. This note converts that broad conjecture into a test protocol. An existing nonlinear complex scalar model is used as a control. Its conjugation symmetry gives an exact equality of rest energies for conjugate configurations, ruling out their direct identification with the proton and electron. We distinguish that negative result from the broader hypothesis and specify requirements for a topology-based successor model. The intended standard is one system, one observable, one prediction and one falsifier, with no post hoc parameter or particle-label selection.
+\sect{1. Reference system and assumptions}
+Use units $c=\hbar=1$ and metric signature $(-,+,+,+)$. Define a complex scalar $\Psi$ on fixed Minkowski spacetime, with real coefficients and potential
+\begin{align}
+U(s)&=m^2s-\frac{\alpha}{2}s^2+\frac{\beta}{3}s^3,\quad s=|\Psi|^2,\\
+\mathcal L&=-\partial_\mu\Psi^*\partial^\mu\Psi-U(s),\\
+0&=\Box\Psi-m^2\Psi+\alpha|\Psi|^2\Psi-\beta|\Psi|^4\Psi.
+\end{align}
+This is an established class of nonlinear Klein--Gordon models [1,2], not a new fundamental law. Its conserved global phase current can be normalized as $j^\mu=2\,\mathrm{Im}(\Psi^*\partial^\mu\Psi)$. This is not yet a physical electromagnetic current. The action assumes a spacetime background and does not derive it.
+\sect{2. Test URRT-001: exact inverse particle assignment}
+\textbf{Claim under test:} the proton and electron are precisely conjugate localized rest configurations of this same ungauged model. Let $C\Psi=\Psi^*$. The map is an exact symmetry, and the energy functional is
+\begin{equation}
+E[\Psi]=\int d^3x\left(|\dot\Psi|^2+|\nabla\Psi|^2+U(|\Psi|^2)\right).
+\end{equation}
+Every term is invariant under $C$, whereas $j^\mu[C\Psi]=-j^\mu[\Psi]$. Hence conjugate rest configurations of nonzero finite energy must satisfy $M[C\Psi]=M[\Psi]$. This conclusion does not depend on tuning $m,\alpha,\beta$.
+\newpage
+\sect{3. Initial result and scope}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+System & Two exact conjugate rest configurations of the fixed scalar model\\
+Observable & Rest mass ratio $R=M_+/M_-$\\
+Prediction & $R=1$ identically\\
+Reference & $m_p/m_e=1836.152673426(32)$ (CODATA 2022) [3]\\
+Falsifier & A measured mass ratio inconsistent with unity\\
+Result & \textbf{Rejected:} direct proton--electron assignment\\\bottomrule
+\end{tabularx}
+\end{center}
+The mismatch is not a small perturbation. Conjugation cannot supply the necessary mass asymmetry, nor can a change in viewing orientation turn a globally neutral object into a charged one. This rejects the specified assignment, not all topological or unified-field proposals. Ordinary quantization of the elementary scalar field yields spin-zero excitations [2]; a separate derivation would be needed for spin-$1/2$ emergent solitons. No such derivation is supplied here.
+\sect{4. What the reference model can retain}
+For positive $m,\alpha,\beta$ and a potential with a stable vacuum at $\Psi=0$, a stationary ansatz $\Psi=f(r)e^{-i\omega t}$ gives
+\begin{equation}
+f''+\frac{2}{r}f'=(m^2-\omega^2)f-\alpha f^3+\beta f^5.
+\end{equation}
+The standard Q-ball existence criterion admits a frequency window when
+\begin{equation}
+\min_{s>0}\frac{U(s)}s=m^2-\frac{3\alpha^2}{16\beta}<\omega^2<m^2.
+\end{equation}
+This is a candidate for localized phase rotation, not an assurance of stability for every solution [1]. A global $U(1)$ symmetry conserves a Noether charge but does not by itself identify it with electric charge. Likewise, a local phase winding around a zero of $\Psi$ is not a protected three-dimensional particle topology: the full complex target space is contractible.
+\sect{5. A topology-based control model}
+For the proposed ring and threading mechanism, a more appropriate existing control is the Faddeev--Skyrme model [4]. Let $\mathbf n:\mathbb R^3\to S^2$ be a unit-vector field approaching a fixed value at infinity. Its Hopf invariant $H\in\mathbb Z$ classifies linking of preimages. Consider the static functional
+\begin{equation}
+E[\mathbf n]=\int d^3x\left[\frac{a}{2}\partial_i\mathbf n\cdot\partial_i\mathbf n+\frac b4 F_{ij}F_{ij}\right],\qquad
+F_{ij}=\mathbf n\cdot(\partial_i\mathbf n\times\partial_j\mathbf n),
+\end{equation}
+with $a,b>0$ and sums over spatial indices. Scaling a fixed shape to size $L$ yields $E(L)=aLA+bB/L$, with $A,B$ positive shape integrals. The energy has a minimum along the scale direction at $L=\sqrt{bB/(aA)}$. This is a useful mechanism for resisting expansion and contraction, but scaling stability alone is not full stability. Spatial parity reverses $H$ and preserves the energy, so opposite Hopf signs alone cannot resolve the mass-ratio failure either.
+\newpage
+\sect{6. Validation gates and benchmark registry}
+A single governing model should define observables before comparison. Known measurements are calibration or validation targets, not new forecasts. If a number is used to select parameters, winding sectors or labels, it cannot subsequently count as an independent prediction.
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}X X@{}}\toprule
+Target & Reference / required observable & Required derivation and failure condition\\\midrule
+Mass hierarchy & $m_p/m_e=1836.152673426(32)$ [3] & Fix particle labels and free dimensionless parameters independently; incompatible ratio rejects the assignment.\\
+Electric charge & $q_e=-e$, $q_p=+e$, $q_n=0$; quark charges $+2e/3,-e/3$ & Derive electromagnetic coupling, charge units and allowed representations; wrong charge or forbidden stable states reject the model.\\
+Neutrinos & Mass-squared differences, mixing angles, chirality and interaction rates [5] & Derive a mass/mixing structure and weak coupling; comparison must respect measured uncertainties and unknown absolute mass.\\
+Magnetic moments & $a_e=0.00115965218046(18)$; $\mu_p/\mu_N=2.79284734463(82)$ [3] & Derive spin, current and magnetic response; compare independent predictions and numerical uncertainty.\\
+Gravity & Solar limb deflection $\simeq1.75$ arcsec [6] & Derive effective geometry and light propagation without inserting the GR result; test the full weak-field dependence on impact parameter.\\\bottomrule
+\end{tabularx}
+\normalsize
+\sect{7. Next computational experiment (proposed, not run)}
+Freeze the Faddeev--Skyrme control functional, boundary conditions and numerical discretization. Use an $H=1$ seed, minimize energy, and test the resulting stationary configuration for a negative physical Hessian eigenmode after removing symmetry zero modes. The one observable is the lowest physical Hessian eigenvalue. The stability hypothesis predicts no negative mode. A reproducible negative mode persisting under grid refinement and increased domain size falsifies local energetic stability of that specific configuration. A nonnegative numerical result is evidence, not proof. Independently validate the computed Hopf invariant, scale relation and energy convergence. Do not assign particle names to these modes. Only after these controls pass should the team propose and freeze a separate map to experimentally accessible observables.
+\sect{8. Dignity Audit: reproducibility requirements}
+Archive model equations and units, versioned source, input parameters, numerical errors, raw results, and rejected variants. Define uncertainty and pass/fail thresholds before evaluation. Retain null and negative results. Distinguish derived, assumed, fitted and unresolved quantities. For subsequent physical predictions, reserve independent observables for validation and document any model changes as new versions. Agreement with a borrowed Maxwell, Schr\"odinger or Einstein equation is a correspondence check, not a derivation of those theories.
+\newpage
+\sect{9. Research boundary and decision}
+The first analytic result is a no-go result for a narrow particle assignment. The next computational experiment is a benchmark of an established topological model, not a test of a complete URRT law. There is currently no governing URRT action that derives the full particle spectrum, the quantum measurement rule, electroweak and strong interactions, or the dynamical spacetime metric from a single substrate. The scalar and topological controls should therefore remain separate until a mathematically defensible connection is established.
+
+The central open task is to specify the actual degrees of freedom of the substrate, its symmetries and a single evolution law. A field visualization is insufficient evidence of this connection. The Mandelbrot and harmonic-convergence suggestions also remain undefined mathematical hypotheses until an explicit mapping and independently testable prediction are supplied. A periodic-table fit alone would not demonstrate fractal organization. Iron-56 may be a useful nuclear benchmark, but nickel-62 has greater binding energy per nucleon; the chosen observable must be explicit.
+
+\textbf{Decision for v0.1:} retain recursive organization as a research hypothesis, reject the exact-conjugate proton/electron assignment, retain the nonlinear scalar field as a reference control, and evaluate a separate topology-based control before attempting particle identification. No parameter tuning or model selection has been performed to match the measured mass ratio.
+\sect{References}
+\small
+[1] S. Coleman, ``Q-balls,'' \emph{Nuclear Physics B} 262, 263--283 (1985). \href{https://doi.org/10.1016/0550-3213(85)90286-X}{doi:10.1016/0550-3213(85)90286-X}.
+
+[2] D. Tong, \emph{Quantum Field Theory}, Cambridge lecture notes, sections 1--2. \href{https://www.damtp.cam.ac.uk/user/tong/qft.htm}{Lecture notes}.
+
+[3] NIST, \emph{2022 CODATA Recommended Values of the Fundamental Physical Constants}. \href{https://physics.nist.gov/cuu/Constants/}{NIST reference database}. Parentheses indicate standard uncertainty in the last quoted digits.
+
+[4] P. Sutcliffe, ``Knots in the Skyrme--Faddeev model,'' \emph{Proceedings of the Royal Society A} 463 (2007). \href{https://arxiv.org/abs/0705.1468}{arXiv:0705.1468}.
+
+[5] \emph{Neutrino oscillations}, review (2025). \href{https://www.sciencedirect.com/org/science/article/pii/S0008420425000364}{Article record}.
+
+[6] NASA Goddard, ``Testing General Relativity,'' Total Solar Eclipse 2017. \href{https://science.gsfc.nasa.gov/attic/eclipse2017.gsfc.nasa.gov/testing-general-relativity.html}{Reference page}.
+
+\vfill
+{\small\color{muted} Draft prepared as a starting point for scientific review. Analytic results in this note are standard symmetry and scaling consequences of the selected reference models; no claim of novelty is made.}
+\end{document}

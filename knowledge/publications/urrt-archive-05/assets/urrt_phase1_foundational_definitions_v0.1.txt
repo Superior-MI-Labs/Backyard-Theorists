@@ -1,0 +1,319 @@
+<PARSED TEXT FOR PAGE: 1 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+
+
+URRT 3.0 | Scientific Foundation
+Foundational definitions, correspondence standards and decision gates
+URRT RESEARCH • PHASE 1 • REVISION 0.1 • 20 NOVEMBER 2026
+
+
+1 | Executive decision
+Phase 1 adopts “correspondence before competition” as a positive research outcome. An exact reformulation
+of established physics is valuable for clarity and integration; it is not an independent empirical confirmation.
+Novel experimental predictions are desirable for later distinctive physics claims, but not a prerequisite for a
+useful explanatory synthesis.
+
+The working scope is constrained: seven identifiable URRT historical manuscripts were read and a focused
+body of primary experiments, foundational theory and expert reviews was checked. This is a foundational first
+pass, not an exhaustive review of all URRT axioms or the entire physics literature.
+
+
+2 | Provenance and source hierarchy
+    T-series: historical URRT manuscripts; evidence of what URRT previously proposed, not experimental
+     support for those proposals.
+    S-series: external original theoretical papers, primary experiments and explicitly labelled reviews. Theory
+     and experiment are not interchangeable evidence types.
+    Evidence label: Established relation / Empirically constrained / Unverified hypothesis / Incompatible as
+     formulated / Beyond current physical testability.
+    Correspondence label: Exact mathematical equivalence / Empirical equivalence within a specified
+     domain / Limited approximation / Conceptual analogy / Contradiction / Open conjecture.
+
+Important: “mathematical equivalence” requires an explicit invertible mapping or a proof under stated
+assumptions. “Empirical equivalence” requires agreement on defined observables in a defined regime. Shared
+language alone is not equivalence.
+
+
+3 | The revised minimal research thesis
+Provisional formulation (hypothesis, not discovery): Physical systems may admit a common organizational
+description in terms of states, phase relations where defined, couplings, dynamical evolution and stable
+modes. URRT examines how far this descriptive correspondence can be extended without contradicting
+quantum theory, field theory, thermodynamics or relativity. A single fundamental substrate is possible but not
+assumed proven; a phase-only ontology remains a separate high-risk hypothesis.
+
+
+4 | Operational glossary
+Physical state X
+The mathematical object specifying a system for the chosen theory (e.g. classical phase-space point, quantum
+density operator, field configuration). X is a placeholder, not a new physical substance.
+
+Boundary: No assumption that X is one scalar or even a field over a pre-existing spacetime.
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 2 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Field
+Quantity or operator-valued object assigned over a mathematical domain with specified transformation and
+dynamics. A URRT One-Field, if proposed, needs analogous structure.
+
+Boundary: Multiple standard-model fields are established; one ultimate substrate is not.
+
+Phase φ / θ
+Relative angle of a complex amplitude or oscillator in a defined representation. A global complex phase of a
+quantum state is unobservable; relative/gauge-invariant phases can be observable.
+
+Boundary: Phase can be undefined where complex amplitude vanishes.
+
+Amplitude A
+Magnitude associated with a specified wave, field mode or quantum coefficient; not interchangeable with
+energy, density or probability without a model.
+
+Boundary: For normalized ψ, |ψ|² is probability density, not matter or consciousness.
+
+Interference
+Cross terms arising when amplitudes for indistinguishable alternatives are combined before constructing a
+measured quantity.
+
+Boundary: Destructive interference can coexist with perfect coherence.
+
+Coherence (optical)
+Stability of phase correlations, characterized by appropriate correlation functions and visibility under defined
+conditions.
+
+Boundary: Must specify bandwidth, time, baseline or interferometric arrangement.
+
+Coherence (quantum)
+Off-diagonal structure relative to a chosen reference basis; a useful operational measure can depend on the
+basis.
+
+Boundary: Do not equate with state purity, thermodynamic order or consciousness.
+
+Synchronization R
+Magnitude of a collective order parameter for coupled phase oscillators: R=|N⁻¹ Σ exp(iθ_j)|.
+
+Boundary: Valid in specified oscillator models, not a universal order parameter for all physics.
+
+Decoherence
+Suppression of accessible interference in a system’s reduced state through coupling/correlation with degrees of
+freedom not retained in the description.
+
+Boundary: Does not by itself prove literal nonunitary collapse to one world.
+
+Coupling
+A term or interaction allowing exchange of energy, momentum or correlations between defined degrees of
+freedom.
+
+Boundary: Coupling may be electromagnetic, weak, strong, gravitational or effective; not solely frequency
+overlap.
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 3 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Measurement
+Physical interaction yielding a record correlated with some observable; its detailed mathematics depends on
+measurement model.
+
+Boundary: Observer need not be conscious. A detector record need not resolve interpretation of definite outcomes.
+
+Observer-dependent access
+Difference in measurable information due to sensor response, interaction, state preparation and measurement
+basis.
+
+Boundary: Observer-dependent access does not imply observer-created external existence.
+
+Recursion / feedback
+Dynamical update in which a new state depends on earlier states: X_(n+1)=F(X_n), or a continuous-time
+equation.
+
+Boundary: Generic mathematical structure, not evidence of discrete cosmic clocks.
+
+Emergence
+Effective collective description derivable (sometimes approximately) from a specified lower-level model and
+limit.
+
+Boundary: Must state which variables are integrated out and what regime applies.
+
+Gravity
+Relativistic spacetime dynamics modeled by a metric and stress-energy relation within GR; alternative
+mechanisms require equivalent observables.
+
+Boundary: Scalar “coherence gravity” is not established and needs covariant dynamics.
+
+Ontology / interpretation
+Statement about what physical mathematical descriptions mean, as distinct from tested predictions.
+
+Boundary: Can be compatible with the data without being uniquely confirmed.
+
+
+5 | Three exact mathematical bridges worth using
+5.1 | Two-path interference
+For two path amplitudes ψ₁ and ψ₂, P(x) ∝ |ψ₁(x)+ψ₂(x)|². The interference term is 2 Re[ψ₁* ψ₂]. The relative
+phase affects the cross term. This is standard wave/quantum mathematics, not a new URRT equation. For
+equal-amplitude coherent paths, phase difference 0 maximizes the local resultant and π can cancel it. See S01,
+S09.
+
+5.2 | Quantum density and phase
+For a nonrelativistic spinless Schrödinger wavefunction away from zeros, ψ= √ρ exp(iS/ℏ). With no vector
+potential, j=ρ∇S/m and ∂tρ+∇·j=0. This Madelung correspondence connects phase gradients and density
+evolution but retains both ρ and S as coupled variables. It does not prove that amplitude is always fully
+derivable from phase. See S19.
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 4 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+5.3 | Collective oscillator organization
+For N equal-weight oscillators Z=N⁻¹ Σ_j exp(iθ_j), with R=|Z| and 0≤R≤1. R is a collective synchronization
+measure deriving from individual phases; it is not quantum coherence, physical mass, or thermodynamic
+entropy. See S11.
+
+
+6 | Correspondence policy
+Exact mathematical translation
+Prove the variable mapping, domain, boundary conditions and conserved quantities. Credit the earlier
+formalism.
+
+Equivalent predictions, different interpretation
+State the shared observables and regimes. Preserve both explanatory viewpoints; do not claim one uniquely
+proven.
+
+Useful but limited approximation
+State where mapping works and where it fails; no universal generalization.
+
+Conceptual similarity only
+Use as a teaching analogy, not a derived result.
+
+Contradiction
+Revise URRT or produce a valid testable extension. Never alter established experimental observations.
+
+Unresolved hypothesis
+Retain in separate research ledger with a falsification path and no empirical validation claim.
+
+
+7 | Phase 1 correction decisions
+    RETAIN the investigation of relational phase, interference, couplings, emergent organization and observer-
+     dependent access.
+    TRANSLATE established optical coherence, the Madelung transformation, Kuramoto synchronization,
+     which-path duality and detector-induced decoherence in their original terminology.
+    REMOVE global refresh-clock claims, C=1→GR/C<1→QM mapping, universal entropy=1 −coherence
+     identification and all-light ontology from the scientific core.
+    SUSPEND claims that coherent mental intention controls Born probabilities, that information conservation
+     proves deterministic outcomes, or that entanglement permits faster-than-light signalling.
+    INVESTIGATE but do not assert the One-Field, gravity from organizational gradients, phase-only
+     fundamentals and the emergence of standard-model degrees of freedom.
+    SUPERSEDE older instant-update language with an explicit finite-speed local-causality default, while
+     keeping measured Bell correlations and no-signalling separate.
+
+
+8 | Open decisions before Phase 2
+    [ ] Choose a concrete starting domain (recommended: balanced two-path quantum interference).
+    [ ] Define the minimal candidate state X, observables and equations without introducing C as a magical
+     universal scalar.
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 5 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+    [ ] Decide whether URRT 3.0 is currently an interpretive synthesis or additionally a candidate physical
+     dynamics; label both separately.
+    [ ] Fix a notation dictionary (X, ψ, ρ, θ, C_quantum, R_sync; reserve g_μν for the relativistic metric).
+    [ ] Record scientific source provenance for every imported result, and original URRT provenance for every
+     historical claim.
+    [ ] Define benchmarks for which-path distinguishability, visibility, phase shifts and environmental reduced
+     states.
+    [ ] Add a formal exception policy: revise or retire any URRT claim that fails a confirmed result.
+
+
+9 | Historical URRT source index
+T01 | Framework 2.1 (October 2025)
+https://docs.google.com/document/d/1hfud5HBxhne_zyDPx8WbJy5I4rLpY3n3l1MuRyOc5wA/edit
+T02 | URRT & Relationships to Modern Physics (October 2025)
+https://docs.google.com/document/d/1WR4AyJ_SvQ2TOnZUFks5m49o9Yq4rcfHy-W5ojFjJx8/edit
+T03 | Cosmological Axiom 03: Coherence Is Collapse (December 2025)
+https://docs.google.com/document/d/1NX8ASEwf5Lyvaa3U7nJXnXKtzuCXaYyGy6rdcSgNng8/edit
+T04 | Foundational Overview (December 2025)
+https://docs.google.com/document/d/14VJE7syxvHLyVRMepSARYslnPKRp6Pg0u0gWwfScBpw/edit
+T05 | Entanglement Persistence, Measurement, Interface Architecture (December 2025)
+https://docs.google.com/document/d/166Qo2vZZEUeNK7NC68nMDGZ7RUSMELYeSpUcnb3qAPM/edit
+T06 | Cosmological Axiom 13: Coherence Engine (December 2025)
+https://docs.google.com/document/d/1xlxRlOJsaDMGBxKugcLW5oaekk_hDGi6lZLQU4OKB80/edit
+T07 | Expansion as Accumulated Relation (April 2026)
+https://docs.google.com/document/d/16ceGnCHdok_yfhdfqPLd1oYFUYuL41ssK92cQ5Cp__c/edit
+
+
+10 | Scientific source index
+S01 | Englert, 1996. Fringe Visibility and Which-Way Information: An Inequality. Physical Review Letters 77, 2154. [Theory / experimentally
+applicable bound]
+https://doi.org/10.1103/PhysRevLett.77.2154
+S02 | Zurek, 2003. Decoherence, einselection, and the quantum origins of the classical. Reviews of Modern Physics 75, 715. [Review]
+https://doi.org/10.1103/RevModPhys.75.715
+S03 | Baumgratz, Cramer & Plenio, 2014. Quantifying Coherence. Physical Review Letters 113, 140401. [Theory]
+https://doi.org/10.1103/PhysRevLett.113.140401
+S04 | Bell, 1964. On the Einstein Podolsky Rosen paradox. Physics Physique Fizika 1, 195. [Theory]
+https://doi.org/10.1103/PhysicsPhysiqueFizika.1.195
+S05 | Hensen et al., 2015. Loophole-free Bell inequality violation using electron spins separated by 1.3 kilometres. Nature 526, 682–686.
+[Primary experiment]
+https://doi.org/10.1038/nature15759
+S06 | Aspect, Dalibard & Roger, 1982. Experimental Test of Bell’s Inequalities Using Time-Varying Analyzers. Physical Review Letters 49,
+1804. [Primary experiment]
+https://doi.org/10.1103/PhysRevLett.49.1804
+S07 | Colella, Overhauser & Werner, 1975. Observation of Gravitationally Induced Quantum Interference. Physical Review Letters 34, 1472.
+[Primary experiment]
+https://doi.org/10.1103/PhysRevLett.34.1472
+S08 | LIGO/Virgo et al., 2017. Gravitational Waves and Gamma-Rays from a Binary Neutron Star Merger. Astrophysical Journal Letters 848,
+L13. [Primary observation]
+https://doi.org/10.3847/2041-8213/aa920c
+S09 | Aharonov & Bohm, 1959. Significance of Electromagnetic Potentials in the Quantum Theory. Physical Review 115, 485. [Theory]
+https://doi.org/10.1103/PhysRev.115.485
+S10 | Josephson, 1962. Possible new effects in superconductive tunnelling. Physics Letters 1, 251–253. [Theory]
+https://doi.org/10.1016/0031-9163(62)91369-0
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 6 / 6>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+S11 | Acebrón et al., 2005. The Kuramoto model: A simple paradigm for synchronization phenomena. Reviews of Modern Physics 77, 137.
+[Review]
+https://doi.org/10.1103/RevModPhys.77.137
+S12 | Walborn et al., 2002. Double-slit quantum eraser. Physical Review A 65, 033818. [Primary experiment]
+https://doi.org/10.1103/PhysRevA.65.033818
+S13 | Scully & Drühl, 1982. Quantum eraser: A proposed photon correlation experiment concerning observation and delayed choice.
+Physical Review A 25, 2208. [Theory proposal]
+https://doi.org/10.1103/PhysRevA.25.2208
+S14 | Ghirardi et al., 1988. Experiments of the EPR Type Involving CP-Violation Do not Allow Faster-than-Light Communication. Europhysics
+Letters 6, 95. [Theory]
+https://doi.org/10.1209/0295-5075/6/2/001
+S15 | Einstein, 1905. On the Electrodynamics of Moving Bodies. Annalen der Physik 17, 891 (English translation). [Foundational theory]
+https://www.gutenberg.org/files/66944/66944-h/66944-h.htm
+S16 | Bothwell et al., 2022. Resolving the gravitational redshift across a millimetre-scale atomic sample. Nature 602, 420–424. [Primary
+experiment]
+https://doi.org/10.1038/s41586-021-04349-7
+S17 | CMS Collaboration, 2012. Observation of a new boson at a mass of 125 GeV with the CMS experiment at the LHC. Physics Letters B 716,
+30–61. [Primary experiment]
+https://doi.org/10.1016/j.physletb.2012.08.021
+S18 | Braunstein & Pati, 2007. Quantum Information Cannot Be Completely Hidden in Correlations. Physical Review Letters 98, 080502.
+[Theory]
+https://doi.org/10.1103/PhysRevLett.98.080502
+S19 | Madelung, 1927; modern exposition: Schleich et al., 2013. Schrödinger equation revisited. PNAS 110 (2013). [Historical transformation /
+modern analysis]
+https://doi.org/10.1073/pnas.1302475110
+S20 | Kim et al., 2000. Delayed “Choice” Quantum Eraser. Physical Review Letters 84, 1. [Primary experiment]
+https://doi.org/10.1103/PhysRevLett.84.1
+Research quality note: The 2025 and 2026 manuscripts were sampled directly from Google Drive. External
+sources were checked via publisher/authoritative listings. A citation to primary literature establishes the cited
+physical result, not any URRT-specific interpretation.
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.

@@ -6,10 +6,10 @@ Archive stage numbers are editorial snapshots, not official theory versions.
 This is an AI-assisted editorial source inventory, not the original manuscript. Definitions and claims are paraphrases. The originals remain in the approved archival package; sources marked not hosted are references, not downloadable attachments. Scientific claims are not independently validated.
 
 URRT Phase1 Claim Register v0.1 — recovered text
-  urrt_phase1_claim_register_v0.1.txt — Not hosted in this release
+  urrt_phase1_claim_register_v0.1.txt — Hosted text
 URRT Phase1 Foundational Definitions v0.1 — recovered text
-  urrt_phase1_foundational_definitions_v0.1.txt — Not hosted in this release
+  urrt_phase1_foundational_definitions_v0.1.txt — Hosted text
 URRT Phase1 Source Backed Claim Register v0.1 — recovered text
-  urrt_phase1_source_backed_claim_register_v0.1.txt — Not hosted in this release
+  urrt_phase1_source_backed_claim_register_v0.1.txt — Hosted text
 URRT Theory History Checklist — recovered text
-  urrt_theory_history_checklist.txt — Not hosted in this release
+  urrt_theory_history_checklist.txt — Hosted text

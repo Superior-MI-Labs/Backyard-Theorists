@@ -1,0 +1,27 @@
+URRT Notation Card — One‑Page Reference
+(Symbols, units, and mappings used across our equations)
+## Universal constants - c — speed of light in vacuum [m·s⁻¹]. - h, ℏ≡h/2π — Planck constant [J·s]. - e — elementary charge [C]. - ε₀, μ₀ — vacuum permittivity [F·m⁻¹], permeability [N·A⁻²]. - G — Newtonian gravitational constant [N·m²·kg⁻²]. - k_B — Boltzmann constant [J·K⁻¹]. - α — fine‑structure constant: α = e²/(4π ε₀ ℏ c) (dimensionless).
+## Particle / atomic parameters - mₑ, m_p — electron, proton mass [kg]. - μ — reduced mass: μ = mₑ m_p / (mₑ + m_p) [kg]. - q — particle charge (e.g., electron q = −e) [C]. - λ_C — Compton wavelength: λ_C = h/(m c) [m]. - ω_c, f_C — Compton angular / cyclic freq.: ω_c = m c²/ℏ, f_C = ω_c/2π.
+URRT primitives (native)
+F — fold depth (sets rest energy). E_rest = κ F, m = κ F / c².
+κ — URRT proportionality between fold depth and energy.
+A — outward amplitude (radiation coupling strength).
+φ — outward phase (maps to EM gauge phase).
+S — twist (toroidal spin geometry) of the interface vortex.
+Ψ = R e^{iφ} — One‑Field complex amplitude (R: real amplitude, φ: phase).
+V_fold(r) — inward fold potential (e.g., −e²/(4π ε₀ r) for H).
+## Fields, operators, notation - ψ(𝐫,t) — bound interface wave (QM wavefunction role). - ∇, ∇² — spatial gradient, Laplacian. ∂ₜ — time derivative. - |ψ|² — probability density in QM limit.
+## Hydrogen & spectroscopy - a₀ — Bohr radius: a₀ = 4π ε₀ ℏ²/(μ e²) [m]. - E₁ — ground energy: E₁ = − μ e⁴ / (2 (4π ε₀)² ℏ²). - E_n = E₁/n² (n = 1,2,…). - R_∞ = α² mₑ c/(2h), R_H = R_∞ (μ/mₑ). - Line rule: 1/λ = R_H (1/n₁² − 1/n₂²). - Fine structure (O(α⁴), no Lamb): E_{n,j} ≈ − (μ c² α²)/(2 n²) [ 1 + (α²/n²)( n/(j+1/2) − 3/4 ) ]. - Dirac levels (no Lamb): exact relativistic binding energies for H‑like atoms (used for doublets).
+Optics: susceptibility & Sellmeier (URRT → standard)
+Driven interface vortex (band k):*m_k x¨_k + m_k γ_k x˙_k + m_k ω_k² x_k = q_k E*χ(ω) = Σ_k [ N_k q_k² / (ε₀ m_k) ] · 1/(ω_k² − ω² − i γ_k ω)n²(ω) = 1 + χ(ω).
+Sellmeier form (lossless window):n²(λ) = 1 + Σ_{k=1}^3 B_k λ²/(λ² − C_k), with C_k = λ_{0k}².
+URRT map: B_k ∝ N_k q_k²/(ε₀ m_k); C_k encodes resonance wavelengths set by fold depths.
+## Gravity, lensing, timing (weak field) - Φ(𝐫) — gravitational potential (URRT: coarse‑grained fold depth) [m²·s⁻²]. - Effective optical index: n(𝐫) ≈ 1 − 2Φ/c². - Bending: = 4GM/(c² b) (radians); b: impact parameter. - Shapiro delay: Δt ≈ (2GM/c³) ln(4 r_E r_R / b²). - Clock / process rate (URRT inscription law): R(𝐫,v) = R₀ √( 1 + 2Φ(𝐫)/c² − v²/c² ).
+## Information split & bounds - I_pot — potential information at the source (unbounded; URRT axiom). - I_acc — accessible information at a node (bounded). Bounds: I_acc ≤ log₂Ω; ΔQ_erase ≥ k_B T ln2; I_acc ≤ 2π E R/(ℏ c ln2) (Bekenstein).
+URRT ↔ Standard dictionary (at a glance)
+F ↔ rest energy/mass via E_rest = κF, m = κF/c².
+φ ↔ EM gauge phase (U(1)); charge ~ phase‑winding.
+S ↔ intrinsic spin geometry.
+V_fold ↔ binding potential (Coulomb for H).
+(ℏ²/2μ)|∇ψ|² ↔ outward phase (delocalization) pressure.
+Φ ↔ gravitational potential; n(𝐫)=1−2Φ/c².

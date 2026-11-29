@@ -108,6 +108,16 @@
       "file": "source-index.txt",
       "label": "Historical source inventory and availability",
       "rights": "AI-assisted editorial inventory; all rights reserved"
+    },
+    {
+      "file": "formal-summary.txt",
+      "label": "URRT summary — text extraction",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "notation-card-2025-10-05.txt",
+      "label": "Notation Card — text extraction",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }

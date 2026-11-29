@@ -1,0 +1,548 @@
+<PARSED TEXT FOR PAGE: 1 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+
+
+URRT 3.0 | Claim Register
+Source-backed audit of historical propositions, correspondence classes and correction actions
+URRT RESEARCH • PHASE 1 • REVISION 0.1 • 20 NOVEMBER 2026
+
+
+How to read this register
+This is a first-pass register, not the complete corpus of URRT. Each U-ID identifies one examinable historical
+proposition. T-IDs point to original URRT texts. S-IDs point to established physics (original experiments,
+original theory, or explicitly marked reviews). The scientific citation supports the correction/constraint, not the
+URRT claim itself.
+
+Decisions include Retain, Refine, Investigate, Translate & Integrate, Retire from core and Quarantine
+(speculative). Translation and exact/conditional equivalence are recognized as positive scientific outcomes, not
+failures or competition.
+
+
+Disposition summary
+ Disposition                                                               Number
+
+ Investigate                                                               5
+ Quarantine (speculative)                                                  3
+ Refine                                                                    6
+ Retire from core                                                          9
+ Translate & Integrate                                                     5
+
+
+
+
+Claim register
+U01 | The One-Field
+Decision: Investigate | Correspondence: Open conjecture
+
+Historical proposition: All physical reality is a single self-referential continuum from which all observed fields
+emerge
+
+Proposed v3 wording / correction: Treat a common substrate as an ontological or model-building hypothesis;
+established QFT uses multiple fields with specific representations. Do not infer one substrate from shared
+mathematical form.
+
+Acceptance test: Specify its state space, symmetries, local observables, dynamical law and reduction to
+confirmed effective field theories.
+
+Provenance: T01 T04 T05 T07 | Scientific comparison: S17
+
+U02 | Phase and resultant amplitude
+Decision: Refine | Correspondence: Conditional/limited
+
+Historical proposition: Phase alignment creates amplitude or physical reality
+
+Proposed v3 wording / correction: Relative phase controls the resultant of existing coherent contributions; this
+does not determine component amplitudes in general. Phase-only emergence is a separate research proposal.
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 2 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Acceptance test: Give a state with the same phase field but two different amplitudes; show whether URRT
+distinguishes them.
+
+Provenance: T01 T02 T05 | Scientific comparison: S09 S11 S19
+
+U03 | Fundamental variable count
+Decision: Investigate | Correspondence: Open conjecture
+
+Historical proposition: Only phase is ultimately fundamental
+
+Proposed v3 wording / correction: Do not treat a single phase variable as an axiom. In the polar representation
+ψ=√ρ exp(iS/ħ), density and phase are separate, coupled variables.
+
+Acceptance test: Construct a closed phase-only evolution that can recover arbitrary normalizable states and
+measured populations.
+
+Provenance: T01 T02 T05 | Scientific comparison: S03 S19
+
+U04 | Coherence as organization
+Decision: Refine | Correspondence: Conceptual analogy
+
+Historical proposition: High phase alignment universally guarantees stable physical structures
+
+Proposed v3 wording / correction: Define coherence separately for optics, quantum states, and coupled
+oscillators. Some structures persist without a globally synchronized phase.
+
+Acceptance test: Show for which named systems a defined coherence measure predicts stability and identify
+counterexamples.
+
+Provenance: T01 T02 T04 | Scientific comparison: S03 S11
+
+U05 | Universal scalar C
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: A single scalar C uniformly measures phase harmony, entropy, stability, life and
+geometry
+
+Proposed v3 wording / correction: No universal operational C is established. Use C_opt, C_quantum, R_sync and
+other context-specific measures with explicit units, reference frame or basis.
+
+Acceptance test: Provide explicit equivalence maps before identifying distinct measures.
+
+Provenance: T01 T04 T05 | Scientific comparison: S02 S03 S11
+
+U06 | Decoherence
+Decision: Refine | Correspondence: Conditional/limited
+
+Historical proposition: Decoherence is unaligned phase or phase drift
+
+Proposed v3 wording / correction: In quantum mechanics, environment correlations suppress interference in a
+reduced state; elementary phase noise is one possible route, not the entire mechanism.
+
+Acceptance test: Derive reduced density matrix and visibility with and without environmental coupling.
+
+Provenance: T01 T02 T05 | Scientific comparison: S02 S03
+
+U07 | Collapse and coherence
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 3 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Historical proposition: Coherence itself forces one measurement outcome
+
+Proposed v3 wording / correction: Keep quantum decoherence separate from the interpretation or dynamics of
+single definite outcomes. No verified URRT collapse law exists.
+
+Acceptance test: Specify stochastic or deterministic outcome rule and recover Born probabilities without
+contradiction.
+
+Provenance: T03 T05 T06 | Scientific comparison: S02 S12 S13
+
+U08 | Consciousness selects outcomes
+Decision: Quarantine (speculative) | Correspondence: Open conjecture
+
+Historical proposition: An observer’s intention/belief biases physical wavefunction outcomes
+
+Proposed v3 wording / correction: Perception and choice can influence apparatus settings and behavior; no
+established independent influence of conscious intention on Born probabilities.
+
+Acceptance test: Pre-register controlled experiment that separates mental intervention from all ordinary
+physical pathways.
+
+Provenance: T03 T06 | Scientific comparison: S02 S12 S20
+
+U09 | Recursive updates
+Decision: Translate & Integrate | Correspondence: Conceptual analogy
+
+Historical proposition: Ψ(n+1)=R[Ψ(n)] proves reality has discrete cosmic updates
+
+Proposed v3 wording / correction: An iterative state update is a generic mathematical representation; it does
+not establish a fundamental discrete time step or a literal computation.
+
+Acceptance test: Define R and show continuous-time limit, causality and Lorentz-consistent observables.
+
+Provenance: T01 T05 | Scientific comparison: S15 S19
+
+U10 | Universal refresh clock
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: c is the universe’s global refresh frequency or simulation clock
+
+Proposed v3 wording / correction: c is a conversion speed / invariant causal structure in relativity, not a
+demonstrated universal clock. A global preferred tick risks conflict with Lorentz invariance.
+
+Acceptance test: Derive invariant predictions from any proposed update scheme without an empirically
+detectable preferred frame.
+
+Provenance: T01 | Scientific comparison: S08 S15
+
+U11 | Gravity from coherence gradient
+Decision: Investigate | Correspondence: Open conjecture
+
+Historical proposition: g ∝ ∇C or recursion density explains the gravitational field
+
+Proposed v3 wording / correction: A scalar gradient does not generally replace the metric tensor or Einstein
+equations. Treat as a speculative effective limit until derived and tested.
+
+Acceptance test: Specify stress-energy coupling, covariant field equations, lensing, redshift, wave speed and
+equivalence principle.
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 4 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Provenance: T01 T05 T07 | Scientific comparison: S07 S08 S16
+
+U12 | Gravity changes quantum phase
+Decision: Translate & Integrate | Correspondence: Empirical correspondence
+
+Historical proposition: Observed gravitational interference shows phase and gravity are physically related
+
+Proposed v3 wording / correction: Gravitationally induced quantum phase shifts and relativistic redshift are
+established. They demonstrate gravity affecting phase and clocks, not phase creating gravity.
+
+Acceptance test: Derive Colella–Overhauser–Werner phase shift from the accepted model first; then compare
+descriptions.
+
+Provenance: T01 T05 T07 | Scientific comparison: S07 S16
+
+U13 | Quantum/classical coherence dial
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: C=1 yields GR, C<1 yields quantum physics
+
+Proposed v3 wording / correction: Quantum coherence and relativity are not opposite ends of one scalar
+continuum. Highly coherent quantum states exist.
+
+Acceptance test: Do not reintroduce unless an explicit mathematical domain mapping is provided.
+
+Provenance: T02 | Scientific comparison: S02 S03
+
+U14 | Entanglement as a phase lock
+Decision: Refine | Correspondence: Conceptual analogy
+
+Historical proposition: Entanglement is just phase-locked mirror correlation across a lattice
+
+Proposed v3 wording / correction: Use nonseparable quantum states and their density operators; phase-lock
+imagery alone is insufficient for Bell-violating correlations.
+
+Acceptance test: Recover CHSH quantum correlations and exclude prohibited local-hidden-variable models.
+
+Provenance: T01 T04 T05 | Scientific comparison: S04 S05 S06
+
+U15 | Instantaneous communication
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: CMDT allows controllable faster-than-light information transfer through entanglement
+
+Proposed v3 wording / correction: Standard entanglement cannot transmit controllable information
+superluminally. A new interaction would require extraordinary independent evidence.
+
+Acceptance test: Demonstrate operational signalling with all ordinary channels eliminated; until then do not
+claim it.
+
+Provenance: T04 T05 | Scientific comparison: S05 S14
+
+U16 | Everything is light
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: Matter, all forces, and thought are literally electromagnetic light
+
+Proposed v3 wording / correction: Light is an excitation of the electromagnetic field; massive fermions, other
+bosons and interactions are not all electromagnetic photons.
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 5 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Acceptance test: Use “field modes” as an interpretation, not “all is light” as scientific fact.
+
+Provenance: T01 T02 | Scientific comparison: S17
+
+U17 | Emergent forces
+Decision: Investigate | Correspondence: Open conjecture
+
+Historical proposition: All fundamental forces emerge from one phase-organized process
+
+Proposed v3 wording / correction: A unified derivation must recover distinct gauge interactions, charges, spin,
+particle spectra and measured couplings.
+
+Acceptance test: Produce a concrete low-energy effective theory reproducing at least one known interaction
+beyond analogy.
+
+Provenance: T01 T05 | Scientific comparison: S17
+
+U18 | Entropy and coherence
+Decision: Refine | Correspondence: Conceptual analogy
+
+Historical proposition: More coherence always means less entropy and greater order
+
+Proposed v3 wording / correction: Entropy, purity and coherence are related in some settings but not
+interchangeable or universally monotonic. Specify the state and partition.
+
+Acceptance test: Identify independent measures and test examples with differing coherence and entropy.
+
+Provenance: T01 T04 T06 | Scientific comparison: S02 S03
+
+U19 | Measurement as record formation
+Decision: Translate & Integrate | Correspondence: Conditional/limited
+
+Historical proposition: A measurement is a physical interaction that creates stable correlations or records
+
+Proposed v3 wording / correction: Measurement involves coupling, amplification and record formation in
+many implementations; avoid claiming this fully resolves the definite-outcome question.
+
+Acceptance test: Write detector+environment unitary model and reduced-state trace; compare predicted
+records.
+
+Provenance: T05 T07 | Scientific comparison: S02 S12 S13
+
+U20 | Observer-dependent access
+Decision: Translate & Integrate | Correspondence: Empirical correspondence
+
+Historical proposition: Observers sense different aspects of shared reality according to coupling and detector
+response
+
+Proposed v3 wording / correction: Define instrument response and observables; sensing differences do not
+imply separate dimensions or new physical entities.
+
+Acceptance test: For a specified spectral measurement calculate two sensor responses from one input field.
+
+Provenance: T05 T07 | Scientific comparison: S01 S02
+
+U21 | Topological zero distance
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: Entangled objects have zero informational distance, allowing instant compensation
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 6 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+Proposed v3 wording / correction: Topology/correlation alone does not authorize controllable superluminal
+signalling; “distance zero” lacks a defined metric.
+
+Acceptance test: Define metric and show it respects relativistic no-signalling or identify a testable new
+departure.
+
+Provenance: T01 T04 | Scientific comparison: S04 S14
+
+U22 | Determinism from information conservation
+Decision: Retire from core | Correspondence: Unsupported inference
+
+Historical proposition: The no-hiding theorem proves randomness or Born-rule outcomes are impossible
+
+Proposed v3 wording / correction: The no-hiding theorem concerns where quantum information resides under
+specified operations; it does not prove a deterministic single-outcome theory.
+
+Acceptance test: State the theorem’s assumptions and avoid any inference about outcome determinism
+without a separate argument.
+
+Provenance: T04 | Scientific comparison: S18
+
+U23 | Conscious cosmos and souls
+Decision: Quarantine (speculative) | Correspondence: Open conjecture
+
+Historical proposition: Field consciousness, enduring identity after death, and emotional control of physics
+follow from coherence
+
+Proposed v3 wording / correction: These remain philosophical/metaphysical conjectures. They are not
+required for interference, decoherence or relativity and must not be presented as empirical deductions.
+
+Acceptance test: If someday formalized, define measurable predictions independently; keep outside v3
+physical core now.
+
+Provenance: T01 T04 T06 | Scientific comparison: S02 S03
+
+U24 | Phase geometry formula
+Decision: Retire from core | Correspondence: Incompatible as stated
+
+Historical proposition: ds²=(dA²+dφ²)/C² provides spacetime interval
+
+Proposed v3 wording / correction: Amplitude and phase have different units; formula has no Lorentzian
+spacetime signature and no derivation of metric dynamics.
+
+Acceptance test: Replace with standard ds²=g_{μν}dx^μdx^ν until a derived dimensional covariant alternative
+exists.
+
+Provenance: T01 | Scientific comparison: S15 S16
+
+U25 | Mass as coherent amplitude integral
+Decision: Investigate | Correspondence: Open conjecture
+
+Historical proposition: m ∝ ∫|A|² dV is a general mass law
+
+Proposed v3 wording / correction: An amplitude integral needs field dimensions, normalization, energy
+density and mass-energy relation; arbitrary |A|² does not define universal mass.
+
+Acceptance test: Choose a specified field Lagrangian and calculate energy-momentum / rest mass consistently.
+
+Provenance: T01 T04 | Scientific comparison: S17 S19
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 7 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+U26 | Persistent structures
+Decision: Translate & Integrate | Correspondence: Conditional/limited
+
+Historical proposition: Stable patterns and bound states can be considered persistent dynamical organizations
+
+Proposed v3 wording / correction: Useful interpretation where an actual model yields stable solutions; not
+every object is a standing coherent wave.
+
+Acceptance test: Identify at least three physical models with distinct persistence mechanisms and compare
+mathematically.
+
+Provenance: T01 T07 | Scientific comparison: S10 S11 S17
+
+U27 | Dimensions as frequency bands
+Decision: Quarantine (speculative) | Correspondence: Conceptual analogy
+
+Historical proposition: Hidden dimensions can be interpreted as unseen ranges of signal or awareness
+
+Proposed v3 wording / correction: A frequency band is not a spatial/temporal dimension in the geometric
+sense. It can motivate discussions of different sensor access without providing evidence of extra dimensions or
+entities.
+
+Acceptance test: Keep frequency and dimensionality operationally distinct.
+
+Provenance: T01 T02 | Scientific comparison: S15 S17
+
+U28 | Local causal updates
+Decision: Refine | Correspondence: Empirical correspondence
+
+Historical proposition: 2026 revision favors finite-speed local coupling instead of universal instantaneous
+update
+
+Proposed v3 wording / correction: Prefer locality and finite-speed operational propagation as default
+constraints. Bell-type nonlocal correlations remain possible without controllable signalling.
+
+Acceptance test: Specify local dynamics and show causal propagation; reconcile or explicitly supersede older
+global-clock statements.
+
+Provenance: T07 T01 T04 | Scientific comparison: S08 S14 S15
+
+
+Critical contradiction chains
+C01 | Universal tick vs local relativistic propagation
+T01 calls c a global field clock. T07 describes non-synchronous local interactions with finite propagation. The
+2026 finite-propagation statement should be adopted as the current operational default; do not claim it derives
+relativity until tested against S08 and S15.
+
+C02 | Decoherence vs literal collapse
+T03 equates coherence stabilization with one outcome; T05 acknowledges standard environment-induced
+decoherence. Treat environmental loss of accessible interference (S02) and definite single outcomes as
+separate problems.
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 8 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+C03 | Signal access vs physical ontology
+T01/T02 connect observer experience to dimensional tiers; T07 more clearly distinguishes interaction and
+observer windows. Use sensor/access response as an operational concept without inferring additional entities
+or dimensions.
+
+C04 | Determinism vs no-signalling
+T04 claims information conservation requires deterministic outcomes and allows instantaneous CMDT.
+S04/S05/S14/S18 do not support those inferences. Determinism is an interpretive option under extra
+assumptions, not a theorem of quantum information conservation.
+
+C05 | “All is light” vs QFT
+T02 uses literal electromagnetic/light language for all matter and forces. S17 demonstrates a distinct Higgs-like
+massive field excitation, as expected in the Standard Model. Preserve field-mode analogy while rejecting
+photon identity for all systems.
+
+C06 | Single coherence scalar vs basis and domain
+T01/T04/T05 use C for stability, entropy, synchrony and gravitation. S03 and S11 show formally distinct
+quantum-coherence and oscillator-order measures. Stop identifying them without a derived map.
+
+
+Acceptance gate for this version
+    [x] Historical claims tied to seven identified manuscripts (sampling, not exhaustive).
+    [x] Claim-level dispositions and replacement language assigned.
+    [x] Empirical / formal sources distinguished by publication type.
+    [x] Exact equivalence, limited translation, analogy and conflict explicitly separated.
+    [ ] Review all 13 historical cosmological axioms end-to-end and incorporate any omitted core claims.
+    [ ] Derive formal mapping for the first benchmark before promoting any new equation.
+    [ ] Obtain independent technical critique of proposed gravitational and measurement claims.
+
+
+Historical URRT sources
+T01 | Framework 2.1 (October 2025)
+https://docs.google.com/document/d/1hfud5HBxhne_zyDPx8WbJy5I4rLpY3n3l1MuRyOc5wA/edit
+T02 | URRT & Relationships to Modern Physics (October 2025)
+https://docs.google.com/document/d/1WR4AyJ_SvQ2TOnZUFks5m49o9Yq4rcfHy-W5ojFjJx8/edit
+T03 | Cosmological Axiom 03: Coherence Is Collapse (December 2025)
+https://docs.google.com/document/d/1NX8ASEwf5Lyvaa3U7nJXnXKtzuCXaYyGy6rdcSgNng8/edit
+T04 | Foundational Overview (December 2025)
+https://docs.google.com/document/d/14VJE7syxvHLyVRMepSARYslnPKRp6Pg0u0gWwfScBpw/edit
+T05 | Entanglement Persistence, Measurement, Interface Architecture (December 2025)
+https://docs.google.com/document/d/166Qo2vZZEUeNK7NC68nMDGZ7RUSMELYeSpUcnb3qAPM/edit
+T06 | Cosmological Axiom 13: Coherence Engine (December 2025)
+https://docs.google.com/document/d/1xlxRlOJsaDMGBxKugcLW5oaekk_hDGi6lZLQU4OKB80/edit
+T07 | Expansion as Accumulated Relation (April 2026)
+https://docs.google.com/document/d/16ceGnCHdok_yfhdfqPLd1oYFUYuL41ssK92cQ5Cp__c/edit
+
+
+Scientific sources
+S01 | Englert, 1996. Fringe Visibility and Which-Way Information: An Inequality. Physical Review Letters 77, 2154. [Theory / experimentally
+applicable bound]
+https://doi.org/10.1103/PhysRevLett.77.2154
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
+<PARSED TEXT FOR PAGE: 9 / 9>
+UNIVERSAL RESONANCE & RECURSION THEORY | SCIENTIFIC FOUNDATION
+
+S02 | Zurek, 2003. Decoherence, einselection, and the quantum origins of the classical. Reviews of Modern Physics 75, 715. [Review]
+https://doi.org/10.1103/RevModPhys.75.715
+S03 | Baumgratz, Cramer & Plenio, 2014. Quantifying Coherence. Physical Review Letters 113, 140401. [Theory]
+https://doi.org/10.1103/PhysRevLett.113.140401
+S04 | Bell, 1964. On the Einstein Podolsky Rosen paradox. Physics Physique Fizika 1, 195. [Theory]
+https://doi.org/10.1103/PhysicsPhysiqueFizika.1.195
+S05 | Hensen et al., 2015. Loophole-free Bell inequality violation using electron spins separated by 1.3 kilometres. Nature 526, 682–686.
+[Primary experiment]
+https://doi.org/10.1038/nature15759
+S06 | Aspect, Dalibard & Roger, 1982. Experimental Test of Bell’s Inequalities Using Time-Varying Analyzers. Physical Review Letters 49,
+1804. [Primary experiment]
+https://doi.org/10.1103/PhysRevLett.49.1804
+S07 | Colella, Overhauser & Werner, 1975. Observation of Gravitationally Induced Quantum Interference. Physical Review Letters 34, 1472.
+[Primary experiment]
+https://doi.org/10.1103/PhysRevLett.34.1472
+S08 | LIGO/Virgo et al., 2017. Gravitational Waves and Gamma-Rays from a Binary Neutron Star Merger. Astrophysical Journal Letters 848,
+L13. [Primary observation]
+https://doi.org/10.3847/2041-8213/aa920c
+S09 | Aharonov & Bohm, 1959. Significance of Electromagnetic Potentials in the Quantum Theory. Physical Review 115, 485. [Theory]
+https://doi.org/10.1103/PhysRev.115.485
+S10 | Josephson, 1962. Possible new effects in superconductive tunnelling. Physics Letters 1, 251–253. [Theory]
+https://doi.org/10.1016/0031-9163(62)91369-0
+S11 | Acebrón et al., 2005. The Kuramoto model: A simple paradigm for synchronization phenomena. Reviews of Modern Physics 77, 137.
+[Review]
+https://doi.org/10.1103/RevModPhys.77.137
+S12 | Walborn et al., 2002. Double-slit quantum eraser. Physical Review A 65, 033818. [Primary experiment]
+https://doi.org/10.1103/PhysRevA.65.033818
+S13 | Scully & Drühl, 1982. Quantum eraser: A proposed photon correlation experiment concerning observation and delayed choice.
+Physical Review A 25, 2208. [Theory proposal]
+https://doi.org/10.1103/PhysRevA.25.2208
+S14 | Ghirardi et al., 1988. Experiments of the EPR Type Involving CP-Violation Do not Allow Faster-than-Light Communication. Europhysics
+Letters 6, 95. [Theory]
+https://doi.org/10.1209/0295-5075/6/2/001
+S15 | Einstein, 1905. On the Electrodynamics of Moving Bodies. Annalen der Physik 17, 891 (English translation). [Foundational theory]
+https://www.gutenberg.org/files/66944/66944-h/66944-h.htm
+S16 | Bothwell et al., 2022. Resolving the gravitational redshift across a millimetre-scale atomic sample. Nature 602, 420–424. [Primary
+experiment]
+https://doi.org/10.1038/s41586-021-04349-7
+S17 | CMS Collaboration, 2012. Observation of a new boson at a mass of 125 GeV with the CMS experiment at the LHC. Physics Letters B 716,
+30–61. [Primary experiment]
+https://doi.org/10.1016/j.physletb.2012.08.021
+S18 | Braunstein & Pati, 2007. Quantum Information Cannot Be Completely Hidden in Correlations. Physical Review Letters 98, 080502.
+[Theory]
+https://doi.org/10.1103/PhysRevLett.98.080502
+S19 | Madelung, 1927; modern exposition: Schleich et al., 2013. Schrödinger equation revisited. PNAS 110 (2013). [Historical transformation /
+modern analysis]
+https://doi.org/10.1073/pnas.1302475110
+S20 | Kim et al., 2000. Delayed “Choice” Quantum Eraser. Physical Review Letters 84, 1. [Primary experiment]
+https://doi.org/10.1103/PhysRevLett.84.1
+
+
+
+
+Working research audit — historical source attribution preserved; no independent validation of URRT implied.
