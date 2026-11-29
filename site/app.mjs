@@ -13,10 +13,12 @@ const ICONS={
  file:"M5 2h10l4 4v16H5z M15 2v5h4 M8 12h8 M8 16h8",
  image:"M3 4h18v16H3z M6 16l5-6 4 4 2-2 4 5 M15 8h.1",
  table:"M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16 M15 4v16",
- note:"M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h6"
+ note:"M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h6",
+ measurement:"M3 19a9 9 0 1 1 18 0z M12 14l4-5 M6 16h1 M12 7v1 M18 16h-1"
 };
 function icon(kind,color){const n=svg("svg",{viewBox:"0 0 24 24",class:"glyph","aria-hidden":"true"});if(color)n.style.color=color;n.append(svg("path",{d:ICONS[kind]||ICONS.file}));return n}
-function nodeIcon(n){return n.type==="material"?(n.format==="Image"?"image":n.format==="Dataset"?"table":"file"):TYPES[n.type].icon}
+const appearance=n=>n.type==="claim"&&n.assessment?.assessment==="reference-value"?{label:"Reference value",color:"#54e6cf",icon:"measurement"}:n.type==="claim"&&n.assessment?.assessment==="defined-exact"?{label:"Exact definition",color:"#54e6cf",icon:"measurement"}:TYPES[n.type];
+function nodeIcon(n){return n.type==="material"?(n.format==="Image"?"image":n.format==="Dataset"?"table":"file"):appearance(n).icon}
 const button=(text,action,cls)=>{const b=el("button",text,cls);b.type="button";b.onclick=action;return b};
 const anchor=(text,url,cls)=>{const a=el("a",text,cls);a.href=url;return a};
 const note=t=>el("p",t,"notice");
@@ -133,7 +135,7 @@ function markSelection(){
  });
 }
 function nodeRow(n,action=()=>navigate(n.id),cls="node-link"){
- const b=button("",action,cls),t=el("span",null,"row-text");b.append(icon(nodeIcon(n),TYPES[n.type].color));t.append(el("span",n.label,"label"),el("small",n.type==="material"?n.format:n.kind||TYPES[n.type].label));b.append(t);b.title=n.label;return b
+ const b=button("",action,cls),t=el("span",null,"row-text");b.append(icon(nodeIcon(n),appearance(n).color));t.append(el("span",n.label,"label"),el("small",n.type==="material"?n.format:n.assessment?appearance(n).label:n.kind||appearance(n).label));b.append(t);b.title=n.label;return b
 }
 function field(name,options,value,action){
  const wrap=el("label",name,"field"),s=el("select");s.setAttribute("aria-label",name);
@@ -182,7 +184,7 @@ function block(parent,title,children){if(!children.length)return;const b=el("sec
 function info(parent,label,value){if(value)parent.append(sub(label),el("p",value))}
 function relationRow(e,id){
  const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>selectNode(n.id),"node-link");
- b.append(icon(nodeIcon(n),TYPES[n.type].color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
+ b.append(icon(nodeIcon(n),appearance(n).color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
 function provenance(parent,n){
  if(n.assessment){const a=n.assessment;parent.append(sub("Evidence assessment"),el("p",a.assessment.replaceAll("-"," ")+" · "+a.evidence_kind.replaceAll("-"," ")),el("p",a.scope),el("small","Uncertainty: "+a.uncertainty),el("small",a.review+" · "+a.attribution))}
@@ -198,7 +200,7 @@ function renderDetails(){
   info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);return
  }
  if(!n){d.append(note("Select a node or edge to inspect it. Search or expand to discover related knowledge."));return}
- const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",TYPES[n.type].label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),TYPES[n.type].color),t);d.append(head);
+ const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",appearance(n).label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),appearance(n).color),t);d.append(head);
  if(n.description)d.append(el("p",n.description));
  if(n.kind)info(d,"Claim kind",n.kind+" · not an evidence assessment");
  if(typeof n.source==="string")info(d,"Source locator",n.source);
@@ -255,8 +257,8 @@ function renderGraph(){
   g.append(svg("title",{},rel.label+" · "+(e.status||e.origin)),svg("path",style),svg("path",{d:path,class:"hit"}));g.onclick=()=>selectEdge(e.id);g.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectEdge(e.id)}};layer.append(g)
  }
  for(const id of ids){
-  const n=graph.nodes.get(id),p=positions.get(id),c=TYPES[n.type].color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:0,role:"button","aria-label":TYPES[n.type].label+": "+n.label,opacity:matched(id)?1:.22});
-  g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||TYPES[n.type].label));
+  const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:0,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
+  g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
   g.onclick=ev=>clickNode(id,ev);g.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}else if(ev.key==="Escape"){ev.preventDefault();clearPreview()}};layer.append(g)
  }
  let drag=null;
@@ -273,7 +275,7 @@ function renderGraph(){
  root.addEventListener("mousedown",e=>{if(e.button===1)e.preventDefault()});
  root.addEventListener("wheel",e=>{e.preventDefault();const p=coord(e);zoom(e.deltaY>0?1.12:.89,(p.x-cam[0])/cam[2],(p.y-cam[1])/cam[3])},{passive:false});
  wrap.append(root);apply();const legend=el("div",null,"legend");
- for(const [key,v] of Object.entries(TYPES)){if(!ids.some(id=>graph.nodes.get(id).type===key))continue;const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
+ for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
  content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
@@ -285,7 +287,7 @@ function detailsList(s,n,title,types){
 }
 function renderDetail(){
  const n=graph.nodes.get(state.tab);if(!n){sheet("No selection","Choose a node to open its details.");return}
- const s=sheet(n.label,TYPES[n.type].label+(n.format?" · "+n.format:""),n.type==="material");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
+ const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
  if(n.type==="material"){renderMaterial(s,n);return}
  s.append(el("p",n.description||""));if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){

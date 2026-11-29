@@ -43,7 +43,7 @@ export function makeGraph(data){
  for(const [id,versions] of byWork){
   const tip=versions.find(v=>current.has(v.id));if(!tip)throw Error("No current version for "+id);
   const prefix=tip.title.split(" — ")[0];
-  const title=versions.every(v=>v.title===prefix||v.title.startsWith(prefix+" — "))?prefix:tip.title;
+  const title=versions.length>1&&versions.every(v=>v.title===prefix||v.title.startsWith(prefix+" — "))?prefix:tip.title;
   node({id:workId(id),type:"work",label:title,description:tip.summary,category:tip.category,collection:tip.collection||"submission",work:id,record:tip,versions:versions.map(v=>v.id)});
  }
  for(const r of records){
