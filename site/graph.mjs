@@ -125,3 +125,35 @@ export function layout(ids,focus){
   ring++;
  }return points;
 }
+
+// Resolve transient preview independently of committed expansion anchors.
+// A shared neighbor remains visible if any remaining anchor, root, or pin retains it.
+export function branchView(graph,{roots=[],expanded=[],pins=[],focus=null,preview=null,historical=true,origin="",allowed=null,limit=LIMIT}={}){
+ const valid=id=>graph.inScope(id,historical)&&(!allowed||allowed.has(id));
+ const unique=ids=>[...new Set(ids.filter(valid))];
+ const anchors=unique(expanded).reverse();
+ const near=id=>graph.neighbors(id,{historical,origin}).map(v=>v.node.id).filter(valid);
+ const committed=unique([focus,...pins,...anchors,...anchors.flatMap(near),...roots]).slice(0,limit);
+ const direct=valid(preview)?unique([preview,...near(preview)]):[];
+ const visible=direct.length?unique([focus,preview,...pins,...direct,...committed]).slice(0,limit):committed;
+ const base=new Set(committed),highlight=new Set(direct);
+ return {committed,visible,added:visible.filter(id=>!base.has(id)),highlight,anchors};
+}
+// Retain every existing coordinate during preview; place only new neighbors in local rings.
+export function previewLayout(committed,visible,focus,preview){
+ const base=layout(committed,focus),out=new Map([...base].filter(([id])=>visible.includes(id)));
+ const center=base.get(preview)||out.get(focus)||{x:0,y:0};
+ for(const id of visible){
+  if(out.has(id))continue;
+  let found=null;
+  for(let ring=1;ring<=20&&!found;ring++){
+   const radius=ring*155,slots=ring*8;
+   for(let j=0;j<slots;j++){
+    const a=j*2*Math.PI/slots-Math.PI/2,p={x:center.x+radius*Math.cos(a),y:center.y+radius*Math.sin(a)};
+    if([...out.values()].every(v=>Math.hypot(v.x-p.x,v.y-p.y)>=125)){found=p;break}
+   }
+  }
+  out.set(id,found||{x:center.x+out.size*155,y:center.y});
+ }
+ return out;
+}
