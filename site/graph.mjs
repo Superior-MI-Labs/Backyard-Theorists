@@ -128,22 +128,26 @@ export function layout(ids,focus){
 
 // Resolve transient preview independently of committed expansion anchors.
 // A shared neighbor remains visible if any remaining anchor, root, or pin retains it.
-export function branchView(graph,{roots=[],expanded=[],pins=[],focus=null,preview=null,historical=true,origin="",allowed=null,limit=LIMIT}={}){
+export function branchView(graph,{roots=[],expanded=[],pins=[],focus=null,preview=null,trail=[],historical=true,origin="",allowed=null,limit=LIMIT}={}){
  const valid=id=>graph.inScope(id,historical)&&(!allowed||allowed.has(id));
  const unique=ids=>[...new Set(ids.filter(valid))];
  const anchors=unique(expanded).reverse();
  const near=id=>graph.neighbors(id,{historical,origin}).map(v=>v.node.id).filter(valid);
  const committed=unique([focus,...pins,...anchors,...anchors.flatMap(near),...roots]).slice(0,limit);
  const direct=valid(preview)?unique([preview,...near(preview)]):[];
- const visible=direct.length?unique([focus,preview,...pins,...direct,...committed]).slice(0,limit):committed;
+ const visited=unique(trail).reverse();
+ const trailNodes=visited.flatMap(id=>[id,...near(id)]);
+ const visible=direct.length?unique([focus,preview,...pins,...direct,...committed,...trailNodes]).slice(0,limit):committed;
  const base=new Set(committed),highlight=new Set(direct);
  return {committed,visible,added:visible.filter(id=>!base.has(id)),highlight,anchors};
 }
 // Retain every existing coordinate during preview; place only new neighbors in local rings.
-export function previewLayout(committed,visible,focus,preview){
- const base=layout(committed,focus),out=new Map([...base].filter(([id])=>visible.includes(id)));
- const center=base.get(preview)||out.get(focus)||{x:0,y:0};
+export function previewLayout(committed,visible,focus,preview,previous=[],graph=null){
+ const prior=new Map(previous.filter(([id,p])=>visible.includes(id)&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y)));
+ const base=layout(committed,focus),out=prior.size?prior:new Map([...base].filter(([id])=>visible.includes(id)));
  for(const id of visible){
+  const adjacent=graph?.neighbors(id).map(v=>v.node.id).find(v=>out.has(v));
+  const center=out.get(preview)||out.get(adjacent)||out.get(focus)||base.get(focus)||{x:0,y:0};
   if(out.has(id))continue;
   let found=null;
   for(let ring=1;ring<=20&&!found;ring++){

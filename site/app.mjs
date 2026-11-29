@@ -28,7 +28,7 @@ const storageKey="backyard-nexus-workspace-v1";
 let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
 try{const v=JSON.parse(localStorage.getItem(storageKey)||"null");if(v&&Array.isArray(v.pins)&&typeof v.notes==="string")local={pins:v.pins.filter(x=>typeof x==="string").slice(0,LIMIT),notes:v.notes.slice(0,200000)}}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
-const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,spotlight:false,query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
+const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],spotlight:false,query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
 const filters=()=>({query:state.query,category:state.category,type:state.type,lens:state.lens,historical:state.historical});
 const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
@@ -52,7 +52,7 @@ function hashFor(){
  return "#nexus";
 }
 function store(replace){const hash=hashFor();lastHash=hash;history[replace?"replaceState":"pushState"]({nexus:true,state:clone(state),step},"",hash)}
-function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;return d}
+function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
  if(["submit","policy","notes"].includes(p)){d.view=p;return d}
@@ -79,15 +79,16 @@ function navigate(id,{detail=false,expand=false}={}){
  const n=graph.nodes.get(id);if(!n)return;
  const historical=state.historical||!graph.inScope(id,false);
  const visible=expand?state.visible:[id];
- const expanded=expand?[...new Set([...state.expanded.filter(v=>v!==id),id])].slice(-LIMIT):[id];
+ const expanded=expand?[...new Set([...state.expanded,...state.trail,id])].slice(-LIMIT):[id];
  lastNodeClick=null;
- change({focus:id,selected:id,edge:null,visible,expanded,preview:null,spotlight:true,historical,isolate:false,camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
+ change({focus:id,selected:id,edge:null,visible,expanded,preview:null,trail:[],positions:expand?state.positions:[],spotlight:true,historical,isolate:false,camera:expand?state.camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
 }
 function revealInspector(){if(matchMedia("(max-width:760px)").matches){$("app").classList.remove("no-inspector");$("app").classList.add("no-explorer")}}
 function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();
  if(state.view!=="graph"){change({selected:id,edge:null});return}
  if(state.preview===id&&!state.edge)return;
- change({selected:id,edge:null,preview:id,spotlight:true},{replace:true});
+ const trail=state.preview&&state.preview!==id?[...new Set([...state.trail,state.preview])].slice(-LIMIT):state.trail;
+ change({selected:id,edge:null,preview:id,trail,spotlight:true},{replace:true});
 }
 function clickNode(id,ev){
  if(ev.ctrlKey||ev.metaKey){lastNodeClick=null;pin(id);selectNode(id);return}
@@ -99,25 +100,25 @@ function clickNode(id,ev){
  lastNodeClick={id,time:now,x:ev.clientX,y:ev.clientY};selectNode(id)
 }
 function clearPreview(){
- lastNodeClick=null;change({preview:null,spotlight:false,edge:null,selected:state.focus},{replace:true})
+ lastNodeClick=null;change({preview:null,trail:[],spotlight:false,edge:null,selected:state.focus},{replace:true})
 }
 function collapse(id){
  if(!id||!state.expanded.includes(id))return;
  const expanded=state.expanded.filter(v=>v!==id),view=branchView(graph,{roots:state.visible,expanded,pins:local.pins,focus:state.focus,historical:state.historical,origin:state.origin});
  const selected=view.committed.includes(id)?id:state.focus;
- lastNodeClick=null;change({expanded,preview:null,spotlight:false,edge:null,selected,camera:null})
+ lastNodeClick=null;change({expanded,preview:null,trail:[],spotlight:false,edge:null,selected})
 }
 function selectEdge(id){if(!graph.edges.has(id))return;lastNodeClick=null;revealInspector();change({edge:id,selected:null},{replace:true,partial:true})}
 function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab:id,selected:id,edge:null})}
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
  const expanded=graph.neighborhood(ids.slice(0,Math.min(ids.length,30)),{depth:1,historical:state.historical,origin:state.origin});
- change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,spotlight:false,camera:null})
+ change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
 }
 function reset(){lastNodeClick=null;const d=initial();change(d)}
 function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
-function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,spotlight:false,isolate:false,camera:null})}
-function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
+function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null})}
+function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
 function markSelection(){
  const e=activeEdge(),center=state.spotlight?(state.preview||state.selected):null;
  const direct=new Set(center?[center,...graph.neighbors(center,{historical:state.historical,origin:state.origin}).map(v=>v.node.id)]:e?[e.from,e.to]:[]);
@@ -138,7 +139,7 @@ function field(name,options,value,action){
  for(const [v,t] of options){const o=el("option",t);o.value=v;s.append(o)}s.value=value;s.onchange=()=>action(s.value);wrap.append(s);return wrap
 }
 function check(name,checked,action){const l=el("label",null,"check"),i=el("input");i.type="checkbox";i.checked=checked;i.onchange=()=>action(i.checked);l.append(i,document.createTextNode(name));return l}
-function filterChange(patch){lastNodeClick=null;change({preview:null,spotlight:false,...patch,camera:null},{replace:false})}
+function filterChange(patch){lastNodeClick=null;change({preview:null,trail:[],spotlight:false,...patch,camera:null},{replace:false})}
 function renderChrome(){
  const q=$("search");if(q.value!==state.query)q.value=state.query;
  $("back").disabled=step<=0;$("forward").disabled=step>=maxStep;
@@ -161,7 +162,7 @@ function renderChrome(){
  const n=graph.nodes.get(state.focus)||selected();
  if(n?.work&&n.type!=="work"){const w=graph.nodes.get(workId(n.work));if(w){crumb.append(el("span","›"),button(compact(w.label,32),()=>navigate(w.id)))}}
  if(n){crumb.append(el("span","›"),el("span",compact(n.label,62)))}
- if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p)crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}
+ if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p){for(const id of state.trail.slice(-3)){const v=graph.nodes.get(id);if(v&&id!==state.focus&&id!==state.preview)crumb.append(el("span","›"),button(compact(v.label,20),()=>selectNode(id)))}crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}}
  if(activeEdge())crumb.append(el("span","›"),el("span",REL[activeEdge().type]?.label||activeEdge().type));
  const tabs=$("tabs");tabs.replaceChildren();
  for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
@@ -210,19 +211,19 @@ function renderDetails(){
 }
 function graphView(){
  const roots=state.isolate?graph.search(filters()).map(n=>n.id):state.visible;
- return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,historical:state.historical,origin:state.origin,allowed:state.isolate?new Set(roots):null})
+ return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed:state.isolate?new Set(roots):null})
 }
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
- const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin),positions=previewLayout(view.committed,ids,state.focus,state.preview),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
- rootStatus(view);
+ const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
+ state.positions=[...positions];rootStatus(view);
  function rootStatus(v){content.dataset.focus=state.focus||"";content.dataset.preview=state.preview||"";content.dataset.expanded=JSON.stringify(state.expanded);content.dataset.previewCount=String(v.added.length)}
  const root=svg("svg",{"aria-label":"Interactive knowledge graph",role:"group",preserveAspectRatio:"xMidYMid meet"}),defs=svg("defs"),layer=svg("g");
  const pattern=svg("pattern",{id:"grid",width:32,height:32,patternUnits:"userSpaceOnUse"});pattern.append(svg("circle",{cx:1,cy:1,r:1,fill:"#52617f",opacity:".25"}));defs.append(pattern);root.append(defs,svg("rect",{x:-100000,y:-100000,width:200000,height:200000,fill:"url(#grid)"}),layer);
  const pointValues=[...positions.values()],xs=pointValues.map(p=>p.x),ys=pointValues.map(p=>p.y);
  let fitted=pointValues.length?[Math.min(...xs)-145,Math.min(...ys)-100,Math.max(500,Math.max(...xs)-Math.min(...xs)+290),Math.max(400,Math.max(...ys)-Math.min(...ys)+200)]:[-250,-200,500,400];
  let cam=Array.isArray(state.camera)&&state.camera.length===4?state.camera.slice():fitted.slice();
- state.camera=cam.slice();
+ state.camera=cam.slice();store(true);
  const apply=()=>root.setAttribute("viewBox",cam.join(" "));
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
@@ -343,7 +344,7 @@ function setup(){
  for(const k of ["explorer","inspector"]){$("hide-"+k).onclick=()=>toggle(k);$("show-"+k).onclick=()=>toggle(k)}
  $("back").onclick=()=>history.back();$("forward").onclick=()=>history.forward();$("submit").onclick=()=>change({view:"submit"});
  $("search-form").onsubmit=e=>{e.preventDefault();state.query=$("search").value;doSearch()};
- $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
+ $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.trail=[];state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
  window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
  if(history.state?.nexus){state=restore(history.state.state);step=history.state.step||0;maxStep=step}else state=fromHash();
