@@ -1,1 +1,21 @@
-# Backyard-Theorists
+# Backyard Theorists
+
+> **Big ideas. Small backyards. No ivory tower required.**
+
+An independent idea library and knowledge network by **Superior MI Labs**. From quantum fields to questionable movie endings, curiosity belongs here.
+
+[Explore the site](https://superior-mi-labs.github.io/Backyard-Theorists/) (when Pages is enabled) · [Submit your work](mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission) · [Agent onboarding](AGENTS.md) · [Publication policy](site/policy.txt)
+
+## Submit
+Email **superior.mi.labs@gmail.com** with subject **[Backyard Theorists] Submission**. Attach your work and images, provide public author credit, title, references, rights information and consent to AI-assisted processing. We prepare a draft and request approval before publishing. No GitHub account required.
+
+## Explore
+Science, philosophy, mathematics, engineering, movie and game theories, lore, worldbuilding and more. Each approved work has a permanent version link, credits, original material, codex and connections. Similarity is not agreement or evidence.
+
+## Develop
+```sh
+python3 -m unittest discover -s tests
+python3 pipeline/build.py
+python3 -m http.server 8000 --directory dist
+```
+Canonical records: knowledge/publications/<version-id>/record.json. Approved assets live beside records. Site and indexes are generated; do not hand-edit them. See docs/ARCHITECTURE.md and docs/INTAKE.md. Configure Settings → Pages → Source → GitHub Actions to deploy. No genuine submissions are included initially.
