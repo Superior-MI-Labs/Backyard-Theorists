@@ -16,8 +16,19 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests
       - run: python pipeline/build.py
-      - run: node --check site/app.js
+      - run: node --check site/app.mjs && node --check site/graph.mjs
       - run: python -m json.tool dist/catalog.json > /dev/null
+      - run: node --test tests/graph.test.mjs
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.51.1
+      - name: Browser smoke tests
+        run: node tests/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexus-browser-screenshots
+          path: nexus-*.png
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

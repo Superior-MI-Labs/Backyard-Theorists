@@ -1,0 +1,127 @@
+// Read-only projection of canonical records. No pairwise similarity assertions.
+export const TYPES={
+ work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
+ author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
+ concept:{label:"Definition",color:"#66cef9",icon:"brain"},claim:{label:"Claim",color:"#f5bf69",icon:"claim"},
+ material:{label:"Material",color:"#c1a8ff",icon:"file"}
+};
+export const REL={
+ contains:{color:"#7186a8",label:"Contains",origin:"structural"},
+ authored:{color:"#ba86b0",label:"Authored by",origin:"structural"},
+ membership:{color:"#7794bb",label:"Shared discovery key",origin:"discovered"},
+ supersedes:{color:"#a79aff",label:"Supersedes",origin:"structural"},
+ supports:{color:"#54e6cf",label:"Supports"},contradicts:{color:"#f07889",label:"Contradicts"},
+ extends:{color:"#ae95ff",label:"Extends"},"depends-on":{color:"#e8b866",label:"Depends on"},
+ references:{color:"#65c8ef",label:"References"},"potential-equivalence":{color:"#a6aebf",label:"Potential equivalence"},
+ related:{color:"#a6aebf",label:"Related"}
+};
+export const LENSES={
+ Explorer:[],Research:["work","version","topic","concept","claim","material"],Learning:["topic","concept","claim","material"],
+ Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material"]
+};
+export const LIMIT=100;
+const labelKey=k=>k.split(":").at(-1).replaceAll("-"," ");
+export const workId=id=>"work:"+id;
+export const authorId=id=>"author:"+id;
+export const topicId=k=>"key:"+k;
+export const assetId=(id,file)=>"asset:"+id+":"+file;
+export const assetURL=(id,file)=>"publications/"+encodeURIComponent(id)+"/"+encodeURIComponent(file);
+export const materialKind=f=>({pdf:"PDF",png:"Image",jpg:"Image",jpeg:"Image",gif:"Image",webp:"Image",csv:"Dataset",txt:"Text",md:"Markdown"}[f.split(".").at(-1).toLowerCase()]||"File");
+export function makeGraph(data){
+ const nodes=new Map(),edges=new Map(),adj=new Map(),byWork=new Map(),current=new Set(data.current);
+ const node=(n)=>{if(!nodes.has(n.id)){nodes.set(n.id,n);adj.set(n.id,[])}return nodes.get(n.id)};
+ const edge=(from,to,type,details={})=>{
+  if(!nodes.has(from)||!nodes.has(to))throw Error("Unresolved graph endpoint: "+from+" / "+to);
+  const id=JSON.stringify([from,to,type,details.source||"",details.attribution||"",details.status||""]);
+  if(edges.has(id))return;
+  const e={id,from,to,type,origin:REL[type]?.origin||"explicit",...details};edges.set(id,e);adj.get(from).push(e);if(from!==to)adj.get(to).push(e);
+ };
+ const records=Object.values(data.records).sort((a,b)=>a.id.localeCompare(b.id));
+ for(const r of records){if(!byWork.has(r.work_id))byWork.set(r.work_id,[]);byWork.get(r.work_id).push(r)}
+ for(const [id,versions] of byWork){
+  const tip=versions.find(v=>current.has(v.id));if(!tip)throw Error("No current version for "+id);
+  const prefix=tip.title.split(" — ")[0];
+  const title=versions.every(v=>v.title===prefix||v.title.startsWith(prefix+" — "))?prefix:tip.title;
+  node({id:workId(id),type:"work",label:title,description:tip.summary,category:tip.category,work:id,record:tip,versions:versions.map(v=>v.id)});
+ }
+ for(const r of records){
+  const common={record:r,version:r.id,category:r.category,work:r.work_id};
+  node({id:r.id,type:"version",label:r.title,description:r.summary,...common});
+  edge(workId(r.work_id),r.id,"contains");
+  for(const a of r.authors){
+   const n=node({id:authorId(a.id),type:"author",label:a.name,description:"Publication credits",names:[],versions:[]});
+   if(!n.names.includes(a.name))n.names.push(a.name);if(!n.versions.includes(r.id))n.versions.push(r.id);
+   edge(r.id,n.id,"authored");
+  }
+  for(const c of r.concepts){
+   const n=node({id:topicId(c.key),type:"topic",label:labelKey(c.key),description:"Shared discovery key; not semantic equivalence.",key:c.key,versions:[]});
+   if(!n.versions.includes(r.id))n.versions.push(r.id);
+   const id=r.id+"#"+c.id;
+   node({id,type:"concept",label:c.term,description:c.definition,source:c.source,key:c.key,...common,item:c});
+   edge(r.id,id,"contains");edge(id,n.id,"membership",{source:"Shared key: "+c.key});
+  }
+  for(const c of r.claims){const id=r.id+"#"+c.id;node({id,type:"claim",label:c.text,description:c.text,source:c.source,kind:c.kind,...common,item:c});edge(r.id,id,"contains")}
+  for(const a of r.assets){const id=assetId(r.id,a.file);node({id,type:"material",label:a.label,description:a.rights,format:materialKind(a.file),url:assetURL(r.id,a.file),...common,item:a});edge(r.id,id,"contains")}
+ }
+ for(const r of records){
+  if(r.supersedes)edge(r.id,r.supersedes,"supersedes");
+  for(const e of r.relations)edge(e.from,e.target,e.type,{source:e.source,status:e.status,attribution:e.attribution,origin:"explicit"});
+ }
+ const index=new Map([...nodes].map(([id,n])=>[id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.source,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase()]));
+ const inScope=(id,historical=true)=>{
+  const n=nodes.get(id);if(!n)return false;if(historical)return true;
+  return n.version?current.has(n.version):n.versions?n.versions.some(v=>current.has(v)):true;
+ };
+ const matches=(n,f={})=>{
+  if(!inScope(n.id,f.historical!==false))return false;
+  if(f.type&&n.type!==f.type)return false;
+  if(f.category){const categories=n.versions?n.versions.map(v=>data.records[v]?.category):[n.category];if(!categories.includes(f.category))return false}
+  const types=LENSES[f.lens]||[];if(types.length&&!types.includes(n.type))return false;
+  return String(f.query||"").toLowerCase().trim().split(/\s+/).every(t=>index.get(n.id).includes(t));
+ };
+ const search=f=>[...nodes.values()].filter(n=>matches(n,f)).sort((a,b)=>{
+  const q=String(f.query||"").trim().toLowerCase();
+  return Number(b.label.toLowerCase().includes(q))-Number(a.label.toLowerCase().includes(q))||a.label.localeCompare(b.label)||a.id.localeCompare(b.id)
+ });
+ const other=(e,id)=>e.from===id?e.to:e.from;
+ const neighbors=(id,f={})=>(adj.get(id)||[]).filter(e=>!f.origin||e.origin===f.origin).map(e=>({edge:e,node:nodes.get(other(e,id))})).filter(v=>matches(v.node,f));
+ const neighborhood=(roots,{depth=1,limit=LIMIT,historical=true,origin=""}={})=>{
+  const seen=new Set(),queue=[];
+  for(const id of roots)if(inScope(id,historical)&&seen.size<limit&&!seen.has(id)){seen.add(id);queue.push([id,0])}
+  for(let i=0;i<queue.length&&seen.size<limit;i++){
+   const [id,d]=queue[i];if(d>=depth)continue;
+   for(const {node:n} of neighbors(id,{historical,origin}))if(!seen.has(n.id)&&seen.size<limit){seen.add(n.id);queue.push([n.id,d+1])}
+  }
+  return [...seen];
+ };
+ const induced=(ids,origin="")=>{
+  const visible=new Set(ids),found=new Map();
+  for(const id of visible)for(const e of adj.get(id)||[])if(visible.has(e.from)&&visible.has(e.to)&&(!origin||e.origin===origin))found.set(e.id,e);
+  return [...found.values()];
+ };
+ const versions=id=>{
+  const list=byWork.get(id)||[];let v=list.find(r=>current.has(r.id));const result=[];
+  while(v){result.push(v);v=v.supersedes?data.records[v.supersedes]:null}
+  return result;
+ };
+ const path=(from,to,{historical=true,origin="",max=5000}={})=>{
+  if(!inScope(from,historical)||!inScope(to,historical))return null;
+  const prev=new Map([[from,null]]),q=[from];
+  for(let i=0;i<q.length&&i<max;i++){
+   const id=q[i];if(id===to){const p=[];for(let v=to;v!==null;v=prev.get(v))p.unshift(v);return p}
+   for(const {node:n} of neighbors(id,{historical,origin}))if(!prev.has(n.id)&&prev.size<max){prev.set(n.id,id);q.push(n.id)}
+  }
+  return null;
+ };
+ return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path};
+}
+// Stable radial rings around the focus; bounded graph, no physics loop.
+export function layout(ids,focus){
+ const ordered=[...new Set(ids)];if(ordered.includes(focus)){ordered.splice(ordered.indexOf(focus),1);ordered.unshift(focus)}
+ const points=new Map();if(!ordered.length)return points;
+ points.set(ordered[0],{x:0,y:0});let index=1,ring=1;
+ while(index<ordered.length){const count=Math.min(ordered.length-index,ring*8),radius=ring*190;
+  for(let j=0;j<count;j++){const a=j*Math.PI*2/count-Math.PI/2;points.set(ordered[index++],{x:Math.cos(a)*radius,y:Math.sin(a)*radius})}
+  ring++;
+ }return points;
+}
