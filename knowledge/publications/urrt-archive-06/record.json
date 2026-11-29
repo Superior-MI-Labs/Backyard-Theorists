@@ -140,6 +140,21 @@
       "file": "v21-run-log.txt",
       "label": "Experimental package v0.21 — run.log",
       "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "research-note-01.pdf",
+      "label": "Research Note 01 — Testing recursive field organization (working draft)",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "v21-texture_controls.csv",
+      "label": "Experimental package v0.21 — texture_controls.csv",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "v21-running.csv",
+      "label": "Experimental package v0.21 — running.csv",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }

@@ -6,10 +6,10 @@ Archive stage numbers are editorial snapshots, not official theory versions.
 This is an AI-assisted editorial source inventory, not the original manuscript. Definitions and claims are paraphrases. The originals remain in the approved archival package; sources marked not hosted are references, not downloadable attachments. Scientific claims are not independently validated.
 
 Framework 2.1 — text extraction
-  framework-2-1.txt — Not hosted in this release
+  framework-2-1.txt — Hosted text
 URRT summary — text extraction
   formal-summary.txt — Hosted text
 Notation Card — text extraction
   notation-card-2025-10-05.txt — Hosted text
 Historical field formalism — page 1 (illustration)
-  field-formalism-page-1.png — Not hosted in this release
+  field-formalism-page-1.png — Hosted file

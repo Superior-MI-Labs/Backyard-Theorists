@@ -79,6 +79,21 @@
       "file": "source-index.txt",
       "label": "Historical source inventory and availability",
       "rights": "AI-assisted editorial inventory; all rights reserved"
+    },
+    {
+      "file": "deterministic-coherence.txt",
+      "label": "Unified Ontology of Deterministic Coherence — text extraction",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "entanglement-persistence.pdf",
+      "label": "Entanglement Persistence, Measurement, and Interface Architecture (original PDF)",
+      "rights": "Author-approved publication; all rights reserved"
+    },
+    {
+      "file": "entanglement-persistence.txt",
+      "label": "Entanglement Persistence, Measurement, and Interface Architecture — text extraction",
+      "rights": "Author-approved publication; all rights reserved"
     }
   ]
 }
