@@ -3,7 +3,7 @@ export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
  author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
  concept:{label:"Definition",color:"#66cef9",icon:"brain"},claim:{label:"Claim",color:"#f5bf69",icon:"claim"},
- material:{label:"Material",color:"#c1a8ff",icon:"file"}
+ material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"}
 };
 export const REL={
  contains:{color:"#7186a8",label:"Contains",origin:"structural"},
@@ -13,17 +13,18 @@ export const REL={
  supports:{color:"#54e6cf",label:"Supports"},contradicts:{color:"#f07889",label:"Contradicts"},
  extends:{color:"#ae95ff",label:"Extends"},"depends-on":{color:"#e8b866",label:"Depends on"},
  references:{color:"#65c8ef",label:"References"},"potential-equivalence":{color:"#a6aebf",label:"Potential equivalence"},
- related:{color:"#a6aebf",label:"Related"}
+ related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"}
 };
 export const LENSES={
- Explorer:[],Research:["work","version","topic","concept","claim","material"],Learning:["topic","concept","claim","material"],
- Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material"]
+ Explorer:[],Research:["work","version","topic","concept","claim","material","source"],Learning:["topic","concept","claim","material","source"],
+ Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source"]
 };
 export const LIMIT=100;
 const labelKey=k=>k.split(":").at(-1).replaceAll("-"," ");
 export const workId=id=>"work:"+id;
 export const authorId=id=>"author:"+id;
 export const topicId=k=>"key:"+k;
+export const sourceId=id=>"source:"+id;
 export const assetId=(id,file)=>"asset:"+id+":"+file;
 export const assetURL=(id,file)=>"publications/"+encodeURIComponent(id)+"/"+encodeURIComponent(file);
 export const materialKind=f=>({pdf:"PDF",png:"Image",jpg:"Image",jpeg:"Image",gif:"Image",webp:"Image",csv:"Dataset",txt:"Text",md:"Markdown"}[f.split(".").at(-1).toLowerCase()]||"File");
@@ -37,15 +38,16 @@ export function makeGraph(data){
   const e={id,from,to,type,origin:REL[type]?.origin||"explicit",...details};edges.set(id,e);adj.get(from).push(e);if(from!==to)adj.get(to).push(e);
  };
  const records=Object.values(data.records).sort((a,b)=>a.id.localeCompare(b.id));
+ for(const s of Object.values(data.sources||{}))node({id:sourceId(s.id),type:"source",label:s.title,description:s.credit+" · "+s.edition,source:s,versions:[]});
  for(const r of records){if(!byWork.has(r.work_id))byWork.set(r.work_id,[]);byWork.get(r.work_id).push(r)}
  for(const [id,versions] of byWork){
   const tip=versions.find(v=>current.has(v.id));if(!tip)throw Error("No current version for "+id);
   const prefix=tip.title.split(" — ")[0];
-  const title=versions.every(v=>v.title===prefix||v.title.startsWith(prefix+" — "))?prefix:tip.title;
-  node({id:workId(id),type:"work",label:title,description:tip.summary,category:tip.category,work:id,record:tip,versions:versions.map(v=>v.id)});
+  const title=versions.length>1&&versions.every(v=>v.title===prefix||v.title.startsWith(prefix+" — "))?prefix:tip.title;
+  node({id:workId(id),type:"work",label:title,description:tip.summary,category:tip.category,collection:tip.collection||"submission",work:id,record:tip,versions:versions.map(v=>v.id)});
  }
  for(const r of records){
-  const common={record:r,version:r.id,category:r.category,work:r.work_id};
+  const common={record:r,version:r.id,category:r.category,collection:r.collection||"submission",work:r.work_id};
   node({id:r.id,type:"version",label:r.title,description:r.summary,...common});
   edge(workId(r.work_id),r.id,"contains");
   for(const a of r.authors){
@@ -60,14 +62,16 @@ export function makeGraph(data){
    node({id,type:"concept",label:c.term,description:c.definition,source:c.source,key:c.key,...common,item:c});
    edge(r.id,id,"contains");edge(id,n.id,"membership",{source:"Shared key: "+c.key});
   }
-  for(const c of r.claims){const id=r.id+"#"+c.id;node({id,type:"claim",label:c.text,description:c.text,source:c.source,kind:c.kind,...common,item:c});edge(r.id,id,"contains")}
+  const assessments=new Map((r.assessments||[]).map(a=>[a.target,a]));
+  for(const c of r.claims){const id=r.id+"#"+c.id;node({id,type:"claim",label:c.text,description:c.text,source:c.source,kind:c.kind,assessment:assessments.get(id),...common,item:c});edge(r.id,id,"contains")}
   for(const a of r.assets){const id=assetId(r.id,a.file);node({id,type:"material",label:a.label,description:a.rights,format:materialKind(a.file),url:assetURL(r.id,a.file),...common,item:a});edge(r.id,id,"contains")}
  }
  for(const r of records){
   if(r.supersedes)edge(r.id,r.supersedes,"supersedes");
   for(const e of r.relations)edge(e.from,e.target,e.type,{source:e.source,status:e.status,attribution:e.attribution,origin:"explicit"});
+  for(const c of r.citations||[]){const s=nodes.get(sourceId(c.source_id));if(!s)throw Error("Missing source "+c.source_id);if(!s.versions.includes(r.id))s.versions.push(r.id);edge(c.target,s.id,"citation",{source:c.locator,attribution:s.source.credit})}
  }
- const index=new Map([...nodes].map(([id,n])=>[id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.source,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase()]));
+ const index=new Map([...nodes].map(([id,n])=>[id,[n.label,n.description,n.key,n.kind,n.format,n.category,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase()]));
  const inScope=(id,historical=true)=>{
   const n=nodes.get(id);if(!n)return false;if(historical)return true;
   return n.version?current.has(n.version):n.versions?n.versions.some(v=>current.has(v)):true;
@@ -75,6 +79,7 @@ export function makeGraph(data){
  const matches=(n,f={})=>{
   if(!inScope(n.id,f.historical!==false))return false;
   if(f.type&&n.type!==f.type)return false;
+  if(f.collection){const collections=n.versions?n.versions.filter(v=>f.historical!==false||current.has(v)).map(v=>data.records[v]?.collection||"submission"):[n.collection||"submission"];if(!collections.includes(f.collection))return false}
   if(f.category){const categories=n.versions?n.versions.filter(v=>f.historical!==false||current.has(v)).map(v=>data.records[v]?.category):[n.category];if(!categories.includes(f.category))return false}
   const types=LENSES[f.lens]||[];if(types.length&&!types.includes(n.type))return false;
   return String(f.query||"").toLowerCase().trim().split(/\s+/).every(t=>index.get(n.id).includes(t));
@@ -128,22 +133,26 @@ export function layout(ids,focus){
 
 // Resolve transient preview independently of committed expansion anchors.
 // A shared neighbor remains visible if any remaining anchor, root, or pin retains it.
-export function branchView(graph,{roots=[],expanded=[],pins=[],focus=null,preview=null,historical=true,origin="",allowed=null,limit=LIMIT}={}){
+export function branchView(graph,{roots=[],expanded=[],pins=[],focus=null,preview=null,trail=[],historical=true,origin="",allowed=null,limit=LIMIT}={}){
  const valid=id=>graph.inScope(id,historical)&&(!allowed||allowed.has(id));
  const unique=ids=>[...new Set(ids.filter(valid))];
  const anchors=unique(expanded).reverse();
  const near=id=>graph.neighbors(id,{historical,origin}).map(v=>v.node.id).filter(valid);
  const committed=unique([focus,...pins,...anchors,...anchors.flatMap(near),...roots]).slice(0,limit);
  const direct=valid(preview)?unique([preview,...near(preview)]):[];
- const visible=direct.length?unique([focus,preview,...pins,...direct,...committed]).slice(0,limit):committed;
+ const visited=unique(trail).reverse();
+ const trailNodes=visited.flatMap(id=>[id,...near(id)]);
+ const visible=direct.length?unique([focus,preview,...pins,...direct,...committed,...trailNodes]).slice(0,limit):committed;
  const base=new Set(committed),highlight=new Set(direct);
  return {committed,visible,added:visible.filter(id=>!base.has(id)),highlight,anchors};
 }
 // Retain every existing coordinate during preview; place only new neighbors in local rings.
-export function previewLayout(committed,visible,focus,preview){
- const base=layout(committed,focus),out=new Map([...base].filter(([id])=>visible.includes(id)));
- const center=base.get(preview)||out.get(focus)||{x:0,y:0};
+export function previewLayout(committed,visible,focus,preview,previous=[],graph=null){
+ const prior=new Map(previous.filter(([id,p])=>visible.includes(id)&&p&&Number.isFinite(p.x)&&Number.isFinite(p.y)));
+ const base=layout(committed,focus),out=prior.size?prior:new Map([...base].filter(([id])=>visible.includes(id)));
  for(const id of visible){
+  const adjacent=graph?.neighbors(id).map(v=>v.node.id).find(v=>out.has(v));
+  const center=out.get(preview)||out.get(adjacent)||out.get(focus)||base.get(focus)||{x:0,y:0};
   if(out.has(id))continue;
   let found=null;
   for(let ring=1;ring<=20&&!found;ring++){

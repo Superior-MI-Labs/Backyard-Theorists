@@ -10,6 +10,15 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto(origin);await page.locator(".graph-node").first().waitFor();
+ assert.equal(await page.locator('[data-node="work:foundation-particle-masses"]').count(),1);
+ await page.getByRole("button",{name:"Knowledge Foundation",exact:true}).click();
+ await page.locator("#content h1").waitFor();
+ assert.ok((await page.locator("#content").innerText()).includes("Particle masses"));
+ await page.goto(origin+"#node/"+encodeURIComponent("foundation-particle-masses-2022#mass-ratio-value"));
+ await page.waitForFunction(()=>document.querySelector("#details")?.textContent.includes("reference value"));
+ assert.ok((await page.locator("#details").innerText()).includes("0.000 000 032"));
+ assert.ok((await page.locator("#details").innerText()).includes("CODATA recommended values"));
+ await page.goto(origin+"#nexus/"+encodeURIComponent("work:urrt"));await page.locator('[data-node="urrt-archive-02"]').waitFor();
  assert.equal(await page.locator('[data-node="work:urrt"]').count(),1);
  assert.ok(await page.locator(".graph-node").count()>=7);
  // Middle drag over a node must pan without selecting or navigating.
@@ -31,7 +40,22 @@ try{
  assert.ok(await page.locator(".graph-edge.context-active").count()>0);
  assert.equal(await root.getAttribute("viewBox"),cam);
  assert.equal(await page.locator('[data-node="urrt-archive-02"]').getAttribute("transform"),before);
+ const child=page.locator('[data-node="urrt-archive-02#coherence"]');
+ await page.getByRole("button",{name:"Fit",exact:true}).click();
+ const childPos=await child.getAttribute("transform"),parentPos=await page.locator('[data-node="urrt-archive-02"]').getAttribute("transform");
+ await child.locator("circle").nth(1).click();
+ assert.equal(await child.getAttribute("transform"),childPos);
+ assert.equal(await page.locator('[data-node="urrt-archive-02"]').getAttribute("transform"),parentPos);
+ assert.equal(await canvas.getAttribute("data-focus"),"work:urrt");
+ assert.equal(await canvas.getAttribute("data-preview"),"urrt-archive-02#coherence");
+ const key=page.locator('[data-node="key:physics:coherence"]');
+ await page.getByRole("button",{name:"Fit",exact:true}).click();
+ const keyPos=await key.getAttribute("transform");
+ await key.locator("circle").nth(1).click();
+ assert.equal(await key.getAttribute("transform"),keyPos);
+ assert.ok(await page.locator('[data-node="urrt-archive-05#optical-coherence"]').count());
  await page.getByRole("button",{name:"Clear preview",exact:true}).click();
+ await page.getByRole("button",{name:"Fit",exact:true}).click();
  assert.equal(await page.locator(".graph-node").count(),count);
  assert.equal(await page.locator(".graph-edge.context-muted").count(),0);
  await v.dblclick();

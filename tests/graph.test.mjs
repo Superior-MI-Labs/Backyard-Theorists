@@ -75,3 +75,27 @@ test("collapse retains shared neighbors, roots and pins",()=>{
  assert.ok(collapsed.visible.includes(pin));assert.ok(collapsed.visible.includes(a));assert.ok(collapsed.visible.includes(workId("urrt")));
  assert.ok(branchView(g,{roots,focus:a,expanded:[a,b],historical:false}).visible.every(id=>g.inScope(id,false)));
 });
+
+test("chained previews retain previously revealed positions and pathway",()=>{
+ const focus=workId("urrt"),first="urrt-archive-02",second="urrt-archive-02#coherence",third=topicId("physics:coherence"),roots=[focus,first];
+ const a=branchView(g,{roots,focus,preview:first}),pa=previewLayout(a.committed,a.visible,focus,first);
+ assert.ok(a.visible.includes(second));
+ const b=branchView(g,{roots,focus,preview:second,trail:[first]}),pb=previewLayout(b.committed,b.visible,focus,second,[...pa],g);
+ assert.ok(b.visible.includes(first)&&b.visible.includes(third));
+ for(const id of a.visible.filter(id=>b.visible.includes(id)))assert.deepEqual(pb.get(id),pa.get(id));
+ const c=branchView(g,{roots,focus,preview:third,trail:[first,second]}),pc=previewLayout(c.committed,c.visible,focus,third,[...pb],g);
+ assert.ok(c.visible.includes("urrt-archive-05#optical-coherence"));
+ for(const id of b.visible.filter(id=>c.visible.includes(id)))assert.deepEqual(pc.get(id),pb.get(id));
+ const committed=branchView(g,{roots,focus:third,expanded:[first,second,third]});
+ const pd=previewLayout(committed.committed,committed.visible,third,null,[...pc],g);
+ assert.deepEqual(pd.get(third),pc.get(third));assert.ok(committed.visible.includes(second));
+});
+
+test("foundation and provenance share the canonical graph; no truth propagation",()=>{
+ const id="foundation-particle-masses-2022#mass-ratio-value",n=g.nodes.get(id);
+ assert.equal(n.collection,"foundation");assert.equal(n.assessment.assessment,"reference-value");
+ const source=g.neighbors(id).find(v=>v.edge.type==="citation");assert.equal(source.node.type,"source");assert.ok(source.edge.source);
+ assert.ok(g.neighbors(source.node.id).some(v=>v.node.id===id));
+ const constraint=g.neighbors(id).find(v=>v.edge.type==="constrains");assert.equal(constraint.node.id,"urrt-archive-06#conjugation-no-go");assert.equal(constraint.edge.status,"proposed");assert.equal(constraint.node.assessment,undefined);
+ assert.ok(g.search({type:"work",collection:"foundation"}).some(v=>v.id===workId("foundation-particle-masses")));
+});

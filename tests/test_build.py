@@ -28,3 +28,17 @@ class CatalogTests(unittest.TestCase):
     def test_relations(self):
         a=record("test-v1","1"); a["relations"]=[{"from":"test-v1#field","target":"missing","type":"related","source":"p. 1","attribution":"A","status":"proposed"}]
         with self.assertRaises(ValueError): validate({a["id"]:a})
+
+    def test_foundation_requires_citations_and_claim_assessment(self):
+        a=record("test-v1","1")
+        a["collection"]="foundation"
+        a["claims"]=[dict(id="value",text="Reference measurement",source="table",kind="observation")]
+        s=dict(id="ref",title="Reference",credit="Institution",url="https://example.org/ref",edition="1",accessed="2026-01-01",rights="Link only",kind="reference-data")
+        a["citations"]=[dict(target="test-v1#field",source_id="ref",locator="definition"),dict(target="test-v1#value",source_id="ref",locator="table")]
+        a["assessments"]=[dict(target="test-v1#value",evidence_kind="measurement",assessment="reference-value",scope="specified units",uncertainty="stated",attribution="editorial",review="source-checked")]
+        self.assertEqual(validate({"test-v1":a},{"ref":s}),["test-v1"])
+        with self.assertRaises(ValueError): validate({"test-v1":a},{})
+        a["assessments"]=[]
+        with self.assertRaises(ValueError): validate({"test-v1":a},{"ref":s})
+        s["url"]="javascript:alert(1)"
+        with self.assertRaises(ValueError): validate({},{"ref":s})
