@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makeGraph,layout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
+import {makeGraph,layout,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const g=makeGraph(data);
 test("projection preserves canonical records and stable public endpoint identities",()=>{
@@ -52,4 +52,26 @@ test("new work dynamically joins shared key without modifying prior records",()=
  assert.equal(updated.neighbors(key).length,g.neighbors(key).length+1);
  assert.ok(updated.neighbors(key).some(v=>v.node.id===id+"#c"));
  assert.deepEqual(copy.records["urrt-archive-02"],data.records["urrt-archive-02"]);
+});
+
+test("preview is transient, direct, bounded, and preserves committed coordinates",()=>{
+ const focus=workId("urrt"),preview="urrt-archive-02",roots=[focus,preview,"urrt-archive-06"];
+ const baseline=branchView(g,{roots,focus}),v=branchView(g,{roots,focus,preview});
+ assert.deepEqual(v.committed,baseline.committed);
+ assert.ok(v.added.length>0);assert.ok(v.added.every(id=>g.neighbors(preview).some(x=>x.node.id===id)));
+ const p=layout(baseline.committed,focus),q=previewLayout(v.committed,v.visible,focus,preview);
+ for(const id of baseline.committed)assert.deepEqual(q.get(id),p.get(id));
+ assert.equal(new Set([...q.values()].map(x=>x.x+","+x.y)).size,q.size);
+ assert.ok(branchView(g,{roots,focus,preview,limit:4}).visible.length<=4);
+ const isolated=branchView(g,{roots,focus,preview,allowed:new Set(roots)});
+ assert.ok(isolated.visible.every(id=>roots.includes(id)));
+});
+test("collapse retains shared neighbors, roots and pins",()=>{
+ const a="urrt-archive-02",b="urrt-archive-05",pin="urrt-archive-02#phase",roots=[a,b];
+ const full=branchView(g,{roots,focus:a,expanded:[a,b],pins:[pin]});
+ const collapsed=branchView(g,{roots,focus:a,expanded:[b],pins:[pin]});
+ assert.ok(full.visible.includes("urrt-archive-02#amplitude"));
+ assert.ok(!collapsed.visible.includes("urrt-archive-02#amplitude"));
+ assert.ok(collapsed.visible.includes(pin));assert.ok(collapsed.visible.includes(a));assert.ok(collapsed.visible.includes(workId("urrt")));
+ assert.ok(branchView(g,{roots,focus:a,expanded:[a,b],historical:false}).visible.every(id=>g.inScope(id,false)));
 });

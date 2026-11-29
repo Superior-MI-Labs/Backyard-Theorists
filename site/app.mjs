@@ -1,4 +1,4 @@
-import {makeGraph,layout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
+import {makeGraph,branchView,previewLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -25,10 +25,10 @@ const sub=t=>el("div",t,"section-title");
 const compact=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const storageKey="backyard-nexus-workspace-v1";
-let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0;
+let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
 try{const v=JSON.parse(localStorage.getItem(storageKey)||"null");if(v&&Array.isArray(v.pins)&&typeof v.notes==="string")local={pins:v.pins.filter(x=>typeof x==="string").slice(0,LIMIT),notes:v.notes.slice(0,200000)}}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
-const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
+const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,spotlight:false,query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
 const filters=()=>({query:state.query,category:state.category,type:state.type,lens:state.lens,historical:state.historical});
 const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
@@ -52,13 +52,13 @@ function hashFor(){
  return "#nexus";
 }
 function store(replace){const hash=hashFor();lastHash=hash;history[replace?"replaceState":"pushState"]({nexus:true,state:clone(state),step},"",hash)}
-function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;return d}
+function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
  if(["submit","policy","notes"].includes(p)){d.view=p;return d}
  if(p==="work"||p==="node"||(p==="nexus"&&arg)){
   const id=graph.nodes.has(arg)?arg:graph.nodes.has(workId(arg))?workId(arg):null;
-  if(id){d.focus=id;d.selected=id;d.visible=graph.neighborhood([id],{depth:1});if(p!=="nexus"){d.view="detail";d.tab=id}}return d
+  if(id){d.focus=id;d.selected=id;d.visible=[id];d.expanded=[id];if(p!=="nexus"){d.view="detail";d.tab=id}}return d
  }
  if(p==="compare"){
   let type,id;try{type=decodeURIComponent(parts[1]||"");id=decodeURIComponent(parts.slice(2).join("/"))}catch{return d}
@@ -78,24 +78,58 @@ function change(patch,{replace=false,partial=false}={}){
 function navigate(id,{detail=false,expand=false}={}){
  const n=graph.nodes.get(id);if(!n)return;
  const historical=state.historical||!graph.inScope(id,false);
- const nearby=graph.neighborhood([id],{depth:1,historical,origin:state.origin});
- const visible=expand?[...new Set([id,...nearby,...state.visible])].slice(0,LIMIT):nearby;
- change({focus:id,selected:id,edge:null,visible,historical,isolate:false,camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
+ const visible=expand?state.visible:[id];
+ const expanded=expand?[...new Set([...state.expanded.filter(v=>v!==id),id])].slice(-LIMIT):[id];
+ lastNodeClick=null;
+ change({focus:id,selected:id,edge:null,visible,expanded,preview:null,spotlight:true,historical,isolate:false,camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
 }
 function revealInspector(){if(matchMedia("(max-width:760px)").matches){$("app").classList.remove("no-inspector");$("app").classList.add("no-explorer")}}
-function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();if(state.selected===id&&!state.edge){renderDetails();return}change({selected:id,edge:null},{partial:state.view==="graph"})}
-function selectEdge(id){if(!graph.edges.has(id))return;revealInspector();change({edge:id,selected:null},{partial:true})}
+function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();
+ if(state.view!=="graph"){change({selected:id,edge:null});return}
+ if(state.preview===id&&!state.edge)return;
+ change({selected:id,edge:null,preview:id,spotlight:true},{replace:true});
+}
+function clickNode(id,ev){
+ if(ev.ctrlKey||ev.metaKey){lastNodeClick=null;pin(id);selectNode(id);return}
+ // Preview redraws SVG nodes; recognize the second click by stable ID and pointer position.
+ const now=performance.now(),last=lastNodeClick;
+ if(last&&last.id===id&&now-last.time<=450&&Math.hypot(ev.clientX-last.x,ev.clientY-last.y)<=12){
+  lastNodeClick=null;navigate(id,{expand:true});return
+ }
+ lastNodeClick={id,time:now,x:ev.clientX,y:ev.clientY};selectNode(id)
+}
+function clearPreview(){
+ lastNodeClick=null;change({preview:null,spotlight:false,edge:null,selected:state.focus},{replace:true})
+}
+function collapse(id){
+ if(!id||!state.expanded.includes(id))return;
+ const expanded=state.expanded.filter(v=>v!==id),view=branchView(graph,{roots:state.visible,expanded,pins:local.pins,focus:state.focus,historical:state.historical,origin:state.origin});
+ const selected=view.committed.includes(id)?id:state.focus;
+ lastNodeClick=null;change({expanded,preview:null,spotlight:false,edge:null,selected,camera:null})
+}
+function selectEdge(id){if(!graph.edges.has(id))return;lastNodeClick=null;revealInspector();change({edge:id,selected:null},{replace:true,partial:true})}
 function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab:id,selected:id,edge:null})}
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
  const expanded=graph.neighborhood(ids.slice(0,Math.min(ids.length,30)),{depth:1,historical:state.historical,origin:state.origin});
- change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),camera:null})
+ change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,spotlight:false,camera:null})
 }
-function reset(){const d=initial();change(d)}
-function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();renderChrome();renderDetails();markSelection()}
-function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,isolate:false,camera:null})}
-function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
-function markSelection(){document.querySelectorAll(".graph-node").forEach(g=>{g.classList.toggle("selected",g.dataset.node===state.selected);g.classList.toggle("pinned",local.pins.includes(g.dataset.node))});document.querySelectorAll(".graph-edge").forEach(g=>g.classList.toggle("selected",g.dataset.edge===state.edge))}
+function reset(){lastNodeClick=null;const d=initial();change(d)}
+function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
+function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,spotlight:false,isolate:false,camera:null})}
+function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
+function markSelection(){
+ const e=activeEdge(),center=state.spotlight?(state.preview||state.selected):null;
+ const direct=new Set(center?[center,...graph.neighbors(center,{historical:state.historical,origin:state.origin}).map(v=>v.node.id)]:e?[e.from,e.to]:[]);
+ document.querySelectorAll(".graph-node").forEach(g=>{
+  const id=g.dataset.node;g.classList.toggle("selected",id===state.selected);g.classList.toggle("focused",id===state.focus);
+  g.classList.toggle("pinned",local.pins.includes(id));g.classList.toggle("context-muted",direct.size>0&&!direct.has(id));g.classList.toggle("context-active",direct.has(id))
+ });
+ document.querySelectorAll(".graph-edge").forEach(g=>{
+  const link=graph.edges.get(g.dataset.edge),active=e?link?.id===e.id:center&&(link?.from===center||link?.to===center);
+  g.classList.toggle("selected",g.dataset.edge===state.edge);g.classList.toggle("context-muted",!!(e||center)&&!active);g.classList.toggle("context-active",!!active)
+ });
+}
 function nodeRow(n,action=()=>navigate(n.id),cls="node-link"){
  const b=button("",action,cls),t=el("span",null,"row-text");b.append(icon(nodeIcon(n),TYPES[n.type].color));t.append(el("span",n.label,"label"),el("small",n.type==="material"?n.format:n.kind||TYPES[n.type].label));b.append(t);b.title=n.label;return b
 }
@@ -104,7 +138,7 @@ function field(name,options,value,action){
  for(const [v,t] of options){const o=el("option",t);o.value=v;s.append(o)}s.value=value;s.onchange=()=>action(s.value);wrap.append(s);return wrap
 }
 function check(name,checked,action){const l=el("label",null,"check"),i=el("input");i.type="checkbox";i.checked=checked;i.onchange=()=>action(i.checked);l.append(i,document.createTextNode(name));return l}
-function filterChange(patch){change({...patch,camera:null},{replace:false})}
+function filterChange(patch){lastNodeClick=null;change({preview:null,spotlight:false,...patch,camera:null},{replace:false})}
 function renderChrome(){
  const q=$("search");if(q.value!==state.query)q.value=state.query;
  $("back").disabled=step<=0;$("forward").disabled=step>=maxStep;
@@ -124,9 +158,10 @@ function renderChrome(){
  const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
  renderResults();
  const crumb=$("crumb");crumb.replaceChildren(button("Nexus",reset));
- const n=selected()||graph.nodes.get(state.focus);
+ const n=graph.nodes.get(state.focus)||selected();
  if(n?.work&&n.type!=="work"){const w=graph.nodes.get(workId(n.work));if(w){crumb.append(el("span","›"),button(compact(w.label,32),()=>navigate(w.id)))}}
  if(n){crumb.append(el("span","›"),el("span",compact(n.label,62)))}
+ if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p)crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}
  if(activeEdge())crumb.append(el("span","›"),el("span",REL[activeEdge().type]?.label||activeEdge().type));
  const tabs=$("tabs");tabs.replaceChildren();
  for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
@@ -142,7 +177,7 @@ function renderResults(){
 function block(parent,title,children){if(!children.length)return;const b=el("section",null,"detail-block");b.append(heading(title),...children);parent.append(b)}
 function info(parent,label,value){if(value)parent.append(sub(label),el("p",value))}
 function relationRow(e,id){
- const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>{if(!state.visible.includes(n.id)){navigate(n.id,{expand:true})}else selectNode(n.id)},"node-link");
+ const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>selectNode(n.id),"node-link");
  b.append(icon(nodeIcon(n),TYPES[n.type].color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
 function renderDetails(){
@@ -164,30 +199,34 @@ function renderDetails(){
   if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
  }
- const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));d.append(actions);
+ const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
+ if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
+ d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(n.source&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
  const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});block(d,"Connections · "+related.length,related.slice(0,35).map(v=>relationRow(v.edge,n.id)));
  if(related.length>35)d.append(el("small","Showing first 35. Expand the neighborhood or refine scope."));
 }
-function visibleIDs(){
- if(state.isolate)return graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
- const ids=state.visible.filter(id=>graph.inScope(id,state.historical));
- return [...new Set([...ids,...local.pins.filter(id=>graph.inScope(id,state.historical))])].slice(0,LIMIT)
+function graphView(){
+ const roots=state.isolate?graph.search(filters()).map(n=>n.id):state.visible;
+ return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,historical:state.historical,origin:state.origin,allowed:state.isolate?new Set(roots):null})
 }
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
- const ids=visibleIDs(),es=graph.induced(ids,state.origin),positions=layout(ids,state.focus),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
+ const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin),positions=previewLayout(view.committed,ids,state.focus,state.preview),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
+ rootStatus(view);
+ function rootStatus(v){content.dataset.focus=state.focus||"";content.dataset.preview=state.preview||"";content.dataset.expanded=JSON.stringify(state.expanded);content.dataset.previewCount=String(v.added.length)}
  const root=svg("svg",{"aria-label":"Interactive knowledge graph",role:"group",preserveAspectRatio:"xMidYMid meet"}),defs=svg("defs"),layer=svg("g");
  const pattern=svg("pattern",{id:"grid",width:32,height:32,patternUnits:"userSpaceOnUse"});pattern.append(svg("circle",{cx:1,cy:1,r:1,fill:"#52617f",opacity:".25"}));defs.append(pattern);root.append(defs,svg("rect",{x:-100000,y:-100000,width:200000,height:200000,fill:"url(#grid)"}),layer);
  const pointValues=[...positions.values()],xs=pointValues.map(p=>p.x),ys=pointValues.map(p=>p.y);
  let fitted=pointValues.length?[Math.min(...xs)-145,Math.min(...ys)-100,Math.max(500,Math.max(...xs)-Math.min(...xs)+290),Math.max(400,Math.max(...ys)-Math.min(...ys)+200)]:[-250,-200,500,400];
  let cam=Array.isArray(state.camera)&&state.camera.length===4?state.camera.slice():fitted.slice();
+ state.camera=cam.slice();
  const apply=()=>root.setAttribute("viewBox",cam.join(" "));
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Pinned",showPinned),button("Find path",pathPinned));
+ tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -205,21 +244,27 @@ function renderGraph(){
  }
  for(const id of ids){
   const n=graph.nodes.get(id),p=positions.get(id),c=TYPES[n.type].color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:0,role:"button","aria-label":TYPES[n.type].label+": "+n.label,opacity:matched(id)?1:.22});
-  g.dataset.node=id;g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||TYPES[n.type].label));
-  g.onclick=ev=>{if(ev.ctrlKey||ev.metaKey)pin(id);selectNode(id)};g.ondblclick=ev=>{ev.preventDefault();navigate(id,{expand:true})};g.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}};layer.append(g)
+  g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||TYPES[n.type].label));
+  g.onclick=ev=>clickNode(id,ev);g.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}else if(ev.key==="Escape"){ev.preventDefault();clearPreview()}};layer.append(g)
  }
  let drag=null;
  const coord=e=>{const p=root.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(root.getScreenCTM().inverse())};
- root.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest(".graph-node,.graph-edge"))return;drag={x:e.clientX,y:e.clientY,cam:cam.slice(),scale:root.getScreenCTM().a};root.setPointerCapture(e.pointerId);root.classList.add("dragging")});
- root.addEventListener("pointermove",e=>{if(!drag)return;cam=[drag.cam[0]-(e.clientX-drag.x)/drag.scale,drag.cam[1]-(e.clientY-drag.y)/drag.scale,drag.cam[2],drag.cam[3]];apply()});
- function endDrag(){if(drag){drag=null;root.classList.remove("dragging");persist()}}
- root.addEventListener("pointerup",endDrag);root.addEventListener("pointercancel",endDrag);
+ root.addEventListener("pointerdown",e=>{
+  if(drag||!(e.button===1||(e.button===0&&!e.target.closest(".graph-node,.graph-edge"))))return;
+  e.preventDefault();lastNodeClick=null;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cam:cam.slice(),scale:root.getScreenCTM().a,moved:false,button:e.button};
+  root.setPointerCapture(e.pointerId);root.classList.add("dragging")
+ });
+ root.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>3)drag.moved=true;cam=[drag.cam[0]-dx/drag.scale,drag.cam[1]-dy/drag.scale,drag.cam[2],drag.cam[3]];apply()});
+ function endDrag(e){if(drag&&drag.id===e.pointerId){const was=drag;drag=null;root.classList.remove("dragging");persist();if(e.type==="pointerup"&&was.button===0&&!was.moved&&state.preview)clearPreview()}}
+ root.addEventListener("pointerup",endDrag);root.addEventListener("pointercancel",endDrag);root.addEventListener("lostpointercapture",endDrag);
+ root.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});
+ root.addEventListener("mousedown",e=>{if(e.button===1)e.preventDefault()});
  root.addEventListener("wheel",e=>{e.preventDefault();const p=coord(e);zoom(e.deltaY>0?1.12:.89,(p.x-cam[0])/cam[2],(p.y-cam[1])/cam[3])},{passive:false});
  wrap.append(root);apply();const legend=el("div",null,"legend");
  for(const [key,v] of Object.entries(TYPES)){if(!ids.some(id=>graph.nodes.get(id).type===key))continue;const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+" · drag to pan, scroll to zoom, double-click to expand";
+ content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet("Knowledge results",all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -298,8 +343,8 @@ function setup(){
  for(const k of ["explorer","inspector"]){$("hide-"+k).onclick=()=>toggle(k);$("show-"+k).onclick=()=>toggle(k)}
  $("back").onclick=()=>history.back();$("forward").onclick=()=>history.forward();$("submit").onclick=()=>change({view:"submit"});
  $("search-form").onsubmit=e=>{e.preventDefault();state.query=$("search").value;doSearch()};
- $("search").oninput=e=>{state.query=e.target.value;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
- window.addEventListener("popstate",e=>{if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
+ $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
+ window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
  if(history.state?.nexus){state=restore(history.state.state);step=history.state.step||0;maxStep=step}else state=fromHash();
  store(true);render()
