@@ -75,7 +75,7 @@ export function makeGraph(data){
  const matches=(n,f={})=>{
   if(!inScope(n.id,f.historical!==false))return false;
   if(f.type&&n.type!==f.type)return false;
-  if(f.category){const categories=n.versions?n.versions.map(v=>data.records[v]?.category):[n.category];if(!categories.includes(f.category))return false}
+  if(f.category){const categories=n.versions?n.versions.filter(v=>f.historical!==false||current.has(v)).map(v=>data.records[v]?.category):[n.category];if(!categories.includes(f.category))return false}
   const types=LENSES[f.lens]||[];if(types.length&&!types.includes(n.type))return false;
   return String(f.query||"").toLowerCase().trim().split(/\s+/).every(t=>index.get(n.id).includes(t));
  };

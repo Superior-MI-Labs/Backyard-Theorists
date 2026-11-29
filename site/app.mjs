@@ -34,10 +34,20 @@ const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
 const activeEdge=()=>graph.edges.get(state.edge);
 const rootIDs=()=>graph.search({type:"work",historical:state?.historical!==false}).map(n=>n.id).slice(0,LIMIT);
-function initial(){const d=defaults(),roots=rootIDs();d.focus=roots.length===1?roots[0]:null;d.selected=d.focus;d.visible=roots.length===1?graph.neighborhood(roots,{depth:1}):roots;return d}
+function initial(){
+ const d=defaults(),roots=rootIDs();d.focus=roots.length===1?roots[0]:null;d.selected=d.focus;
+ d.visible=roots.length===1?graph.neighborhood(roots,{depth:1}):roots;
+ if(d.focus){const tip=graph.nodes.get(d.focus).record.id;
+  const near=graph.neighbors(tip).map(v=>v.node).filter(n=>n.type==="concept"||n.type==="author");
+  const topics=near.flatMap(n=>graph.neighbors(n.id).map(v=>v.node).filter(v=>v.type==="topic"));
+  d.visible=[...new Set([...d.visible,...near.map(n=>n.id),...topics.map(n=>n.id)])].slice(0,LIMIT);
+ }return d
+}
 function hashFor(){
  if(state.view==="submit"||state.view==="policy"||state.view==="notes")return "#"+state.view;
  if(state.view==="detail"&&state.tab){const n=graph.nodes.get(state.tab);if(n?.type==="version")return "#work/"+encodeURIComponent(n.id);return "#node/"+encodeURIComponent(state.tab)}
+ if(state.view==="list"){if(state.type==="work")return "#library"+(state.category?"/"+encodeURIComponent(state.category):"");if(state.type==="topic")return "#codex";if(state.type==="author")return "#authors";return "#results";}
+ if(state.view==="compare"&&state.compare)return "#compare/"+encodeURIComponent(state.compare.type)+"/"+encodeURIComponent(state.compare.id);
  if(state.focus)return "#nexus/"+encodeURIComponent(state.focus);
  return "#nexus";
 }
@@ -50,6 +60,11 @@ function fromHash(){
   const id=graph.nodes.has(arg)?arg:graph.nodes.has(workId(arg))?workId(arg):null;
   if(id){d.focus=id;d.selected=id;d.visible=graph.neighborhood([id],{depth:1});if(p!=="nexus"){d.view="detail";d.tab=id}}return d
  }
+ if(p==="compare"){
+  let type,id;try{type=decodeURIComponent(parts[1]||"");id=decodeURIComponent(parts.slice(2).join("/"))}catch{return d}
+  if((type==="topic"&&graph.nodes.get(id)?.type==="topic")||(type==="work"&&graph.byWork.has(id))){d.compare={type,id};d.view="compare";return d}
+ }
+ if(p==="results")d.view="list";
  if(p==="library"){d.type="work";d.category=arg||"";d.view="list"}
  if(p==="codex"){d.type="topic";d.view="list"}
  if(p==="authors"){d.type="author";d.view="list"}
@@ -63,11 +78,13 @@ function change(patch,{replace=false,partial=false}={}){
 function navigate(id,{detail=false,expand=false}={}){
  const n=graph.nodes.get(id);if(!n)return;
  const historical=state.historical||!graph.inScope(id,false);
- const visible=expand?[...new Set([...state.visible,id,...graph.neighborhood([id],{depth:1,historical,origin:state.origin})])].slice(0,LIMIT):graph.neighborhood([id],{depth:1,historical,origin:state.origin});
+ const nearby=graph.neighborhood([id],{depth:1,historical,origin:state.origin});
+ const visible=expand?[...new Set([id,...nearby,...state.visible])].slice(0,LIMIT):nearby;
  change({focus:id,selected:id,edge:null,visible,historical,isolate:false,camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
 }
-function selectNode(id){if(!graph.nodes.has(id))return;change({selected:id,edge:null},{partial:state.view==="graph"})}
-function selectEdge(id){if(!graph.edges.has(id))return;change({edge:id,selected:null},{partial:true})}
+function revealInspector(){if(matchMedia("(max-width:760px)").matches){$("app").classList.remove("no-inspector");$("app").classList.add("no-explorer")}}
+function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();if(state.selected===id&&!state.edge){renderDetails();return}change({selected:id,edge:null},{partial:state.view==="graph"})}
+function selectEdge(id){if(!graph.edges.has(id))return;revealInspector();change({edge:id,selected:null},{partial:true})}
 function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab:id,selected:id,edge:null})}
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
@@ -77,7 +94,7 @@ function doSearch(){
 function reset(){const d=initial();change(d)}
 function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();renderChrome();renderDetails();markSelection()}
 function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,isolate:false,camera:null})}
-function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
+function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
 function markSelection(){document.querySelectorAll(".graph-node").forEach(g=>{g.classList.toggle("selected",g.dataset.node===state.selected);g.classList.toggle("pinned",local.pins.includes(g.dataset.node))});document.querySelectorAll(".graph-edge").forEach(g=>g.classList.toggle("selected",g.dataset.edge===state.edge))}
 function nodeRow(n,action=()=>navigate(n.id),cls="node-link"){
  const b=button("",action,cls),t=el("span",null,"row-text");b.append(icon(nodeIcon(n),TYPES[n.type].color));t.append(el("span",n.label,"label"),el("small",n.type==="material"?n.format:n.kind||TYPES[n.type].label));b.append(t);b.title=n.label;return b
