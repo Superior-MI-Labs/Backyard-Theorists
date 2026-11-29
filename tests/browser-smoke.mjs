@@ -10,6 +10,15 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto(origin);await page.locator(".graph-node").first().waitFor();
+ assert.equal(await page.locator('[data-node="work:foundation-particle-masses"]').count(),1);
+ await page.getByRole("button",{name:"Knowledge Foundation",exact:true}).click();
+ await page.locator("#content h1").waitFor();
+ assert.ok((await page.locator("#content").innerText()).includes("Particle masses"));
+ await page.goto(origin+"#node/"+encodeURIComponent("foundation-particle-masses-2022#mass-ratio-value"));
+ await page.waitForFunction(()=>document.querySelector("#details")?.textContent.includes("reference value"));
+ assert.ok((await page.locator("#details").innerText()).includes("0.000 000 032"));
+ assert.ok((await page.locator("#details").innerText()).includes("CODATA recommended values"));
+ await page.goto(origin+"#nexus/"+encodeURIComponent("work:urrt"));await page.locator('[data-node="urrt-archive-02"]').waitFor();
  assert.equal(await page.locator('[data-node="work:urrt"]').count(),1);
  assert.ok(await page.locator(".graph-node").count()>=7);
  // Middle drag over a node must pan without selecting or navigating.

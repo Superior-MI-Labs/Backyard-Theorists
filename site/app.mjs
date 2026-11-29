@@ -28,15 +28,15 @@ const storageKey="backyard-nexus-workspace-v1";
 let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
 try{const v=JSON.parse(localStorage.getItem(storageKey)||"null");if(v&&Array.isArray(v.pins)&&typeof v.notes==="string")local={pins:v.pins.filter(x=>typeof x==="string").slice(0,LIMIT),notes:v.notes.slice(0,200000)}}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
-const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],spotlight:false,query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
-const filters=()=>({query:state.query,category:state.category,type:state.type,lens:state.lens,historical:state.historical});
+const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
+const filters=()=>({query:state.query,category:state.category,collection:state.collection,type:state.type,lens:state.lens,historical:state.historical});
 const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
 const activeEdge=()=>graph.edges.get(state.edge);
 const rootIDs=()=>graph.search({type:"work",historical:state?.historical!==false}).map(n=>n.id).slice(0,LIMIT);
 function initial(){
  const d=defaults(),roots=rootIDs();d.focus=roots.length===1?roots[0]:null;d.selected=d.focus;
- d.visible=roots.length===1?graph.neighborhood(roots,{depth:1}):roots;
+ d.visible=graph.neighborhood(roots,{depth:1});
  if(d.focus){const tip=graph.nodes.get(d.focus).record.id;
   const near=graph.neighbors(tip).map(v=>v.node).filter(n=>n.type==="concept"||n.type==="author");
   const topics=near.flatMap(n=>graph.neighbors(n.id).map(v=>v.node).filter(v=>v.type==="topic"));
@@ -46,7 +46,7 @@ function initial(){
 function hashFor(){
  if(state.view==="submit"||state.view==="policy"||state.view==="notes")return "#"+state.view;
  if(state.view==="detail"&&state.tab){const n=graph.nodes.get(state.tab);if(n?.type==="version")return "#work/"+encodeURIComponent(n.id);return "#node/"+encodeURIComponent(state.tab)}
- if(state.view==="list"){if(state.type==="work")return "#library"+(state.category?"/"+encodeURIComponent(state.category):"");if(state.type==="topic")return "#codex";if(state.type==="author")return "#authors";return "#results";}
+ if(state.view==="list"){if(state.collection==="foundation")return "#foundation";if(state.type==="work")return "#library"+(state.category?"/"+encodeURIComponent(state.category):"");if(state.type==="topic")return "#codex";if(state.type==="author")return "#authors";return "#results";}
  if(state.view==="compare"&&state.compare)return "#compare/"+encodeURIComponent(state.compare.type)+"/"+encodeURIComponent(state.compare.id);
  if(state.focus)return "#nexus/"+encodeURIComponent(state.focus);
  return "#nexus";
@@ -65,6 +65,7 @@ function fromHash(){
   if((type==="topic"&&graph.nodes.get(id)?.type==="topic")||(type==="work"&&graph.byWork.has(id))){d.compare={type,id};d.view="compare";return d}
  }
  if(p==="results")d.view="list";
+ if(p==="foundation"){d.view="list";d.type="work";d.collection="foundation"}
  if(p==="library"){d.type="work";d.category=arg||"";d.view="list"}
  if(p==="codex"){d.type="topic";d.view="list"}
  if(p==="authors"){d.type="author";d.view="list"}
@@ -145,18 +146,20 @@ function renderChrome(){
  $("back").disabled=step<=0;$("forward").disabled=step>=maxStep;
  const nav=$("nav");nav.replaceChildren();
  for(const [name,type,glyph] of [["Nexus","","network"],["Publications","work","orbit"],["Concepts","topic","brain"],["Claims","claim","claim"],["Authors","author","user"],["Materials","material","file"]]){
-  const b=button("",()=>type?change({view:"list",type,query:"",category:"",lens:"Explorer",isolate:false}):reset());
+  const b=button("",()=>type?change({view:"list",type,query:"",category:"",collection:"",lens:"Explorer",isolate:false}):reset());
   b.append(icon(glyph),document.createTextNode(name));b.setAttribute("aria-pressed",String(type?state.view==="list"&&state.type===type:state.view==="graph"));nav.append(b)
  }
+ const foundation=button("",()=>change({view:"list",type:"work",collection:"foundation",query:"",category:"",lens:"Explorer",isolate:false}));foundation.append(icon("network","#54e6cf"),document.createTextNode("Knowledge Foundation"));foundation.setAttribute("aria-pressed",String(state.view==="list"&&state.collection==="foundation"));nav.append(foundation);
  const ws=button("",()=>change({view:"notes"}));ws.append(icon("note"),document.createTextNode("Research workspace"));ws.setAttribute("aria-pressed",String(state.view==="notes"));nav.append(ws);
  const f=$("filters");f.replaceChildren(sub("Knowledge filters"),
   field("Lens",Object.keys(LENSES).map(v=>[v,v]),state.lens,lens=>filterChange({lens})),
   field("Node type",[["","All types"],...Object.entries(TYPES).map(([v,t])=>[v,t.label])],state.type,type=>filterChange({type})),
+  field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"]],state.collection,collection=>filterChange({collection})),
   field("Domain",[["","All domains"],...[...new Set(Object.values(data.records).map(r=>r.category))].sort().map(v=>[v,v])],state.category,category=>filterChange({category})),
   field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"]],state.origin,origin=>filterChange({origin})),
   check("Include historical versions",state.historical,historical=>filterChange({historical,visible:state.visible.filter(id=>graph.inScope(id,historical)),focus:graph.inScope(state.focus,historical)?state.focus:null,selected:graph.inScope(state.selected,historical)?state.selected:null,edge:null,tab:graph.inScope(state.tab,historical)?state.tab:null,view:state.view==="detail"?"graph":state.view})),
   check("Isolate matches",state.isolate,isolate=>filterChange({isolate,view:"graph"})));
- const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
+ const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
  renderResults();
  const crumb=$("crumb");crumb.replaceChildren(button("Nexus",reset));
  const n=graph.nodes.get(state.focus)||selected();
@@ -181,6 +184,12 @@ function relationRow(e,id){
  const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>selectNode(n.id),"node-link");
  b.append(icon(nodeIcon(n),TYPES[n.type].color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
+function provenance(parent,n){
+ if(n.assessment){const a=n.assessment;parent.append(sub("Evidence assessment"),el("p",a.assessment.replaceAll("-"," ")+" · "+a.evidence_kind.replaceAll("-"," ")),el("p",a.scope),el("small","Uncertainty: "+a.uncertainty),el("small",a.review+" · "+a.attribution))}
+ if(n.type==="source"){const s=n.source;info(parent,"Credit",s.credit);info(parent,"Edition",s.edition);info(parent,"Accessed",s.accessed);info(parent,"Rights",s.rights);const a=anchor("Visit source ↗",s.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a)}
+ const refs=graph.neighbors(n.id,{historical:state.historical}).filter(v=>v.edge.type==="citation"&&v.node.type==="source");
+ if(refs.length){parent.append(sub("Citations"));for(const {edge,node} of refs){parent.append(nodeRow(node,()=>openDetail(node.id)),el("small",edge.source))}}
+}
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
@@ -192,7 +201,9 @@ function renderDetails(){
  const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",TYPES[n.type].label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),TYPES[n.type].color),t);d.append(head);
  if(n.description)d.append(el("p",n.description));
  if(n.kind)info(d,"Claim kind",n.kind+" · not an evidence assessment");
- if(n.source)info(d,"Source locator",n.source);
+ if(typeof n.source==="string")info(d,"Source locator",n.source);
+ if(n.collection==="foundation")d.append(note("Knowledge Foundation · source-backed editorial reference; not blanket scientific endorsement."));
+ provenance(d,n);
  if(n.record&&n.type!=="work"){info(d,"Version",n.record.version);info(d,"Domain",n.record.category)}
  if(n.type==="topic")d.append(note("Definitions share a discovery label; they need not mean the same thing."));
  if(n.type==="author")d.append(note("Derived from publication credits. No author biography has been submitted."));
@@ -205,7 +216,7 @@ function renderDetails(){
  d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
- if(n.source&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
+ if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
  const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});block(d,"Connections · "+related.length,related.slice(0,35).map(v=>relationRow(v.edge,n.id)));
  if(related.length>35)d.append(el("small","Showing first 35. Expand the neighborhood or refine scope."));
 }
@@ -229,7 +240,7 @@ function renderGraph(){
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
  tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
- const filtersActive=state.query||state.category||state.type||state.lens!=="Explorer";
+ const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
  const markerIDs=new Map();let mi=0;
  for(const [key,rel] of Object.entries(REL)){const mid="arrow-"+mi++;markerIDs.set(key,mid);const m=svg("marker",{id:mid,viewBox:"0 0 10 10",refX:9,refY:5,markerWidth:6,markerHeight:6,orient:"auto-start-reverse"});m.append(svg("path",{d:"M0 0L10 5 0 10z",fill:rel.color}));defs.append(m)}
@@ -268,7 +279,7 @@ function renderGraph(){
  content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
-function renderList(){const all=graph.search(filters()),s=sheet("Knowledge results",all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
+function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
 function detailsList(s,n,title,types){
  const arr=graph.neighbors(n.id,{historical:state.historical}).filter(v=>types.includes(v.node.type));block(s,title,arr.map(v=>nodeRow(v.node,()=>openDetail(v.node.id))))
 }
@@ -276,15 +287,16 @@ function renderDetail(){
  const n=graph.nodes.get(state.tab);if(!n){sheet("No selection","Choose a node to open its details.");return}
  const s=sheet(n.label,TYPES[n.type].label+(n.format?" · "+n.format:""),n.type==="material");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
  if(n.type==="material"){renderMaterial(s,n);return}
- s.append(el("p",n.description||""));if(n.source)s.append(sub("Source"),el("p",n.source));if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
+ s.append(el("p",n.description||""));if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){
   const versions=graph.versions(n.work);s.append(note("Publication is not endorsement. Historical versions retain their original definitions and claims."),heading("Version history"));
   for(const v of versions){const c=el("div",null,"card");c.append(nodeRow(graph.nodes.get(v.id),()=>openDetail(v.id)),el("small",v.version+" · published "+v.published+(graph.current.has(v.id)?" · current":"")),el("p",v.summary));s.append(c)}
   s.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
-  const v=n.type==="version"?n:graph.nodes.get(versions[0]?.id);if(v){s.append(heading("Selected version · "+v.record.version),el("p",v.record.authors.map(a=>a.name).join(", ")+" · "+v.record.license));detailsList(s,v,"Original materials",["material"]);detailsList(s,v,"Definitions",["concept"]);detailsList(s,v,"Claims",["claim"]);detailsList(s,v,"Authors",["author"]);s.append(heading("Cite this version"),el("p",v.record.authors.map(a=>a.name).join(", ")+". "+v.record.title+". "+v.record.version+" ("+v.record.published+"). Backyard Theorists. "+new URL("#work/"+encodeURIComponent(v.id),location.href).href))}
+  const v=n.type==="version"?n:graph.nodes.get(versions[0]?.id);if(v){s.append(heading("Selected version · "+v.record.version),el("p",v.record.authors.map(a=>a.name).join(", ")+" · "+v.record.license));detailsList(s,v,"Original materials",["material"]);detailsList(s,v,"Definitions",["concept"]);detailsList(s,v,"Claims",["claim"]);detailsList(s,v,"Sources",["source"]);detailsList(s,v,"Authors",["author"]);s.append(heading("Cite this version"),el("p",v.record.authors.map(a=>a.name).join(", ")+". "+v.record.title+". "+v.record.version+" ("+v.record.published+"). Backyard Theorists. "+new URL("#work/"+encodeURIComponent(v.id),location.href).href))}
  }else if(n.type==="topic"){s.append(note("Discovery keys group terminology; they do not assert identical meaning."),button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));detailsList(s,n,"Definitions",["concept"])}
+ else if(n.type==="source"){detailsList(s,n,"Cited by",["version","concept","claim"])}
  else if(n.type==="author"){s.append(note("This profile is derived from public author credits. Author-provided biography and links can be submitted by email."));detailsList(s,n,"Publications and versions",["version"])}
- else{detailsList(s,n,"Related knowledge",["topic","concept","claim","version","material"]);if(n.record&&n.source){const arr=n.record.assets.filter(a=>n.source.includes(a.file));block(s,"Source materials",arr.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}}
+ else{detailsList(s,n,"Related knowledge",["topic","concept","claim","version","material","source"]);if(n.record&&typeof n.source==="string"){const arr=n.record.assets.filter(a=>n.source.includes(a.file));block(s,"Source materials",arr.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}}
 }
 const MAX_PREVIEW=1024*1024;
 async function readBounded(url){

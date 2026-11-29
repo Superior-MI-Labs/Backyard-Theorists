@@ -1,0 +1,126 @@
+{
+  "id": "foundation-particle-masses-2022",
+  "work_id": "foundation-particle-masses",
+  "version": "2022 CODATA reference edition",
+  "supersedes": null,
+  "title": "Knowledge Foundation — Particle masses and mass ratio",
+  "authors": [
+    {
+      "id": "backyard-editorial",
+      "name": "Backyard Theorists editorial collection"
+    }
+  ],
+  "category": "Science",
+  "collection": "foundation",
+  "summary": "A sourced reference for electron and proton rest masses and their dimensionless ratio, based on the 2022 CODATA adjustment. Numerical values are recommended empirical quantities with standard uncertainties, not model-independent derivations of particle masses.",
+  "published": "2026-11-29",
+  "license": "Editorial summaries and numerical facts; linked source rights retained",
+  "concepts": [
+    {
+      "id": "rest-mass",
+      "key": "physics:mass",
+      "term": "Rest mass",
+      "definition": "Invariant mass of a particle; the reference values below concern electron and proton masses in SI kilograms.",
+      "source": "AI-assisted editorial description; CODATA 2022, electron mass and proton mass entries."
+    },
+    {
+      "id": "mass-ratio",
+      "key": "physics:mass-ratio",
+      "term": "Proton–electron mass ratio",
+      "definition": "Dimensionless ratio m_p/m_e of the proton rest mass to the electron rest mass.",
+      "source": "AI-assisted editorial description; CODATA 2022, proton-electron mass ratio entry."
+    }
+  ],
+  "claims": [
+    {
+      "id": "electron-mass",
+      "kind": "observation",
+      "text": "2022 CODATA recommended electron mass: 9.109 383 7139(28) × 10⁻³¹ kg.",
+      "source": "CODATA 2022 recommended values; electron mass entry."
+    },
+    {
+      "id": "proton-mass",
+      "kind": "observation",
+      "text": "2022 CODATA recommended proton mass: 1.672 621 925 95(52) × 10⁻²⁷ kg.",
+      "source": "CODATA 2022 recommended values; proton mass entry."
+    },
+    {
+      "id": "mass-ratio-value",
+      "kind": "observation",
+      "text": "2022 CODATA recommended proton–electron mass ratio: 1836.152 673 426(32).",
+      "source": "CODATA 2022 recommended values; proton-electron mass ratio entry."
+    }
+  ],
+  "relations": [
+    {
+      "from": "foundation-particle-masses-2022#mass-ratio-value",
+      "target": "urrt-archive-06#conjugation-no-go",
+      "type": "constrains",
+      "source": "The CODATA ratio differs from 1. Any model identifying the two equal-energy conjugate configurations directly as proton and electron must account for the empirical mass ratio. This does not independently verify URRT's mathematical argument or other hypotheses.",
+      "attribution": "AI-assisted editorial comparison of CODATA 2022 reference and URRT Archive 06",
+      "status": "proposed"
+    }
+  ],
+  "assets": [],
+  "citations": [
+    {
+      "target": "foundation-particle-masses-2022",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Abbreviated list of 2022 CODATA recommended values; electron mass, proton mass and proton-electron mass ratio"
+    },
+    {
+      "target": "foundation-particle-masses-2022#rest-mass",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Electron mass and proton mass entries"
+    },
+    {
+      "target": "foundation-particle-masses-2022#mass-ratio",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Proton-electron mass ratio entry"
+    },
+    {
+      "target": "foundation-particle-masses-2022#electron-mass",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Electron mass entry (m_e)"
+    },
+    {
+      "target": "foundation-particle-masses-2022#proton-mass",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Proton mass entry (m_p)"
+    },
+    {
+      "target": "foundation-particle-masses-2022#mass-ratio-value",
+      "source_id": "codata-2022-reference-values",
+      "locator": "Proton-electron mass ratio entry (m_p/m_e)"
+    }
+  ],
+  "assessments": [
+    {
+      "target": "foundation-particle-masses-2022#electron-mass",
+      "evidence_kind": "measurement",
+      "assessment": "reference-value",
+      "scope": "2022 CODATA recommended electron rest mass in SI kilograms.",
+      "uncertainty": "0.000 000 0028 × 10⁻³¹ kg; standard uncertainty",
+      "attribution": "Backyard Theorists · AI-assisted source check of CODATA 2022 recommended values",
+      "review": "source-checked"
+    },
+    {
+      "target": "foundation-particle-masses-2022#proton-mass",
+      "evidence_kind": "measurement",
+      "assessment": "reference-value",
+      "scope": "2022 CODATA recommended proton rest mass in SI kilograms.",
+      "uncertainty": "0.000 000 000 52 × 10⁻²⁷ kg; standard uncertainty",
+      "attribution": "Backyard Theorists · AI-assisted source check of CODATA 2022 recommended values",
+      "review": "source-checked"
+    },
+    {
+      "target": "foundation-particle-masses-2022#mass-ratio-value",
+      "evidence_kind": "measurement",
+      "assessment": "reference-value",
+      "scope": "2022 CODATA recommended proton-to-electron rest mass ratio; not a derivation or validation of a candidate theory.",
+      "uncertainty": "0.000 000 032; standard uncertainty; dimensionless",
+      "attribution": "Backyard Theorists · AI-assisted source check of CODATA 2022 recommended values",
+      "review": "source-checked"
+    }
+  ]
+}

@@ -90,3 +90,12 @@ test("chained previews retain previously revealed positions and pathway",()=>{
  const pd=previewLayout(committed.committed,committed.visible,third,null,[...pc],g);
  assert.deepEqual(pd.get(third),pc.get(third));assert.ok(committed.visible.includes(second));
 });
+
+test("foundation and provenance share the canonical graph; no truth propagation",()=>{
+ const id="foundation-particle-masses-2022#mass-ratio-value",n=g.nodes.get(id);
+ assert.equal(n.collection,"foundation");assert.equal(n.assessment.assessment,"reference-value");
+ const source=g.neighbors(id).find(v=>v.edge.type==="citation");assert.equal(source.node.type,"source");assert.ok(source.edge.source);
+ assert.ok(g.neighbors(source.node.id).some(v=>v.node.id===id));
+ const constraint=g.neighbors(id).find(v=>v.edge.type==="constrains");assert.equal(constraint.node.id,"urrt-archive-06#conjugation-no-go");assert.equal(constraint.edge.status,"proposed");assert.equal(constraint.node.assessment,undefined);
+ assert.ok(g.search({type:"work",collection:"foundation"}).some(v=>v.id===workId("foundation-particle-masses")));
+});

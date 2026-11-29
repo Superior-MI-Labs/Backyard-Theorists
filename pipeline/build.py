@@ -2,13 +2,14 @@
 import datetime, hashlib, json, re, shutil
 from pathlib import Path
 from collections import defaultdict
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 KEY = re.compile(r"[a-z0-9][a-z0-9:-]*\Z")
 EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt", ".md", ".csv"}
 CATEGORIES = {"Science","Mathematics","Philosophy","Engineering","Technology","Movies & TV","Games","Fiction & Lore","Society","Other"}
-TYPES = {"supports","contradicts","extends","references","potential-equivalence","depends-on","related"}
+TYPES = {"supports","contradicts","extends","references","potential-equivalence","depends-on","related","constrains"}
 def require(ok, msg):
     if not ok: raise ValueError(msg)
 def identifier(x):
@@ -18,12 +19,31 @@ def fields(obj, names):
 def strings(obj, names):
     for k in names.split():
         require(isinstance(obj[k],str) and bool(obj[k].strip()), "Empty or invalid "+k)
-def validate(records):
+def validate_sources(sources):
+    seen=set()
+    for sid,s in sources.items():
+        fields(s,"id title credit url edition accessed rights kind")
+        strings(s,"id title credit url edition accessed rights kind")
+        require(sid==s["id"] and identifier(sid),"Invalid source ID")
+        parsed=urlsplit(s["url"])
+        require(parsed.scheme in {"http","https"} and bool(parsed.hostname) and not parsed.username and not parsed.password and not any(c.isspace() or ord(c)<32 for c in s["url"]),"Unsafe source URL")
+        require(s["kind"] in {"paper","reference-data","book","website","video","image","dataset","other"},"Invalid source kind")
+        datetime.date.fromisoformat(s["accessed"])
+        key=(s["url"],s["edition"])
+        require(key not in seen,"Duplicate source URL and edition")
+        seen.add(key)
+def validate(records,sources=None):
+    sources={} if sources is None else sources
+    validate_sources(sources)
     tips = set(records)
     endpoints = set(records)
     work_versions = set()
     for rid,r in records.items():
-        fields(r,"id work_id version supersedes title authors category summary published license concepts claims relations assets")
+        required=set("id work_id version supersedes title authors category summary published license concepts claims relations assets".split())
+        require(isinstance(r,dict) and required<=set(r)<=required|{"collection","citations","assessments"},"Unexpected or missing record fields")
+        require(r.get("collection","submission") in {"submission","foundation"},"Invalid collection")
+        for group in ("citations","assessments"):
+            require(isinstance(r.get(group,[]),list),"Expected list: "+group)
         require(rid==r["id"] and identifier(rid) and identifier(r["work_id"]), "Invalid identity")
         strings(r,"version title summary published license")
         datetime.date.fromisoformat(r["published"])
@@ -63,6 +83,28 @@ def validate(records):
             visited.add(cur); cur=records[cur]["supersedes"]
     require(visited==set(records),"Revision cycle or disconnected lineage")
     for rid,r in records.items():
+        cited=set()
+        seen_citations=set()
+        for c in r.get("citations",[]):
+            fields(c,"target source_id locator"); strings(c,"target source_id locator")
+            require(c["target"] in endpoints and c["target"].split("#")[0]==rid,"Invalid citation target")
+            require(c["source_id"] in sources,"Unresolved citation source")
+            key=(c["target"],c["source_id"],c["locator"])
+            require(key not in seen_citations,"Duplicate citation")
+            seen_citations.add(key); cited.add(c["target"])
+        assessed=set()
+        claim_ids={rid+"#"+c["id"] for c in r["claims"]}
+        for a in r.get("assessments",[]):
+            fields(a,"target evidence_kind assessment scope uncertainty attribution review")
+            strings(a,"target evidence_kind assessment scope uncertainty attribution review")
+            require(a["target"] in claim_ids and a["target"] in cited and a["target"] not in assessed,"Assessment needs unique cited claim")
+            require(a["evidence_kind"] in {"measurement","formal-definition","mathematical-proof","documentary","experimental","testimonial","fictional-canon","other"},"Invalid evidence kind")
+            require(a["assessment"] in {"reference-value","defined-exact","supported","inconclusive","unsupported","contradicted","not-assessed"},"Invalid assessment")
+            require(a["review"] in {"source-checked","reviewed","disputed"},"Invalid assessment review status")
+            assessed.add(a["target"])
+        if r.get("collection")=="foundation":
+            require(bool(r["concepts"] or r["claims"]),"Empty foundation record")
+            require(all(rid+"#"+c["id"] in cited for c in r["concepts"]) and claim_ids<=assessed,"Foundation needs cited definitions and assessed claims")
         for e in r["relations"]:
             fields(e,"from target type source attribution status"); strings(e,"from target type source attribution status")
             require(e["from"].split("#")[0]==rid and e["from"] in endpoints and e["target"] in endpoints,"Unresolved relation")
@@ -81,12 +123,16 @@ def catalog(root, cache_file):
         cached=old.get(rid,{})
         r=cached["record"] if isinstance(cached,dict) and cached.get("digest")==digest and "record" in cached else json.loads(raw)
         records[rid]=r; new[rid]={"digest":digest,"record":r}
-    tips=validate(records)
+    sources={}
+    for p in sorted((root.parent/"sources").glob("*.json")):
+        require(not p.is_symlink() and not p.parent.is_symlink(),"Symlink source")
+        sources[p.stem]=json.loads(p.read_bytes())
+    tips=validate(records,sources)
     for rid,r in records.items():
         for n in r["concepts"]: postings[n["key"]].add(rid)
     cache_file.parent.mkdir(parents=True,exist_ok=True)
     cache_file.write_text(json.dumps(new,sort_keys=True))
-    return {"records":records,"current":tips,"postings":{k:sorted(v) for k,v in sorted(postings.items())}}
+    return {"records":records,"current":tips,"postings":{k:sorted(v) for k,v in sorted(postings.items())},"sources":sources}
 def build():
     data=catalog(ROOT/"knowledge/publications",ROOT/".cache/catalog.json")
     out=ROOT/"dist"
