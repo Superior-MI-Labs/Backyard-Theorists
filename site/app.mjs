@@ -1,4 +1,4 @@
-import {canIndex,extractContent,CONTENT_BYTES,SECTION_LIMIT} from "./content.mjs";
+import {canIndex,extractContent,contentBudget} from "./content.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
@@ -235,7 +235,7 @@ function provenance(parent,n){
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
-  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?(e.type==="local-reference"?"Literal source locator match in a private section; not evidence, endorsement or proof of citation.":"Observed local containment or extracted text structure. Session-private."):"Derived from the canonical publication structure."));
+  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?(e.type==="local-reference"?"Literal source locator match in a private section; not evidence, endorsement or proof of citation.":e.type==="local-shared"?"User-selected shared-content candidate. Lexical overlap is not semantic equivalence or evidence.":"Observed local containment or extracted text structure. Session-private."):"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
   info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
@@ -534,15 +534,15 @@ function renderDiscovery(){
 }
 function appendIndexAction(parent,n){
  if(!canIndex(n))return;
- if(n.contentIndexed){const sections=graph.graphSections(n.id);parent.append(note(sections.length+" indexed sections · "+n.contentBytes+" bytes read"+(n.contentTruncated?" · partial index":"")),button("Explore document sections",()=>drillResource(n)))}
- else{const b=button(indexBusy.has(n.id)?"Indexing…":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing: up to "+(CONTENT_BYTES/1024)+" KiB / "+SECTION_LIMIT+" sections. UTF-8 text only."))}
+ if(n.contentIndexed){const sections=graph.graphSections(n.id);parent.append(note(sections.length+" indexed sections · "+n.contentBytes+" input bytes"+(n.contentPages?" · "+n.contentPages+" PDF pages total":"")+(n.contentTruncated?" · partial index":"")),button("Explore document sections",()=>drillResource(n)))}
+ else{const b=button(indexBusy.has(n.id)?"Indexing…":n.format==="PDF"?"Index PDF text":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing. "+contentBudget(n)))}
 }
 async function indexFile(n){
  if(!canIndex(n)||indexBusy.has(n.id))return;
  if(n.contentIndexed){drillResource(n);return}
  indexBusy.add(n.id);$("status").textContent="Indexing selected text locally…";const original=state;
  try{const result=await extractContent(localHandle(n),n);if(graph.nodes.get(n.id)!==n)return;
- const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=items.length+" sections indexed"+(result.truncated?" · partial index":"")+". Search their content locally or drill into the document."}}
+ const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=(items.length?items.length+" sections indexed":"No extractable text found; scanned pages require OCR")+(result.truncated?" · partial index":"")+". Search their content locally or drill into the document."}}
  catch(e){if(state===original)$("status").textContent=e.message}
  finally{indexBusy.delete(n.id);if(state===original)renderDetails()}
 }
@@ -555,6 +555,13 @@ function appendContentSummary(parent,n){
  parent.append(button("Connect exact source mentions",()=>{const count=graph.linkContentReferences(n.id);render();$("status").textContent=count+" session-private reference matches linked. Not evidence."}))}
  if(matches.terms.length){parent.append(sub("Possible connections · literal label matches"));for(const m of matches.terms){const row=el("div",null,"card");row.append(nodeRow(graph.nodes.get(m.id),()=>openDetail(m.id)),el("small","Matched “"+m.match+"” at offset "+(n.start+m.offset)));parent.append(row)}}
  else parent.append(el("p","No matching public concept labels in the currently retrieved graph.","muted"));
+ parent.append(heading("Related local documents"),note("Candidates use shared reference locators and literal terms across explicitly indexed files. They are not verified semantic relationships."));
+ for(const m of matches.documents){const target=graph.nodes.get(m.id),file=graph.nodes.get(target.parent),card=el("div",null,"card");
+  card.append(nodeRow(target,()=>openDetail(target.id)),el("small",file.label+" · "+target.description));
+  if(m.refs.length)card.append(el("p","Shared locators: "+m.refs.join(", ")));
+  if(m.terms.length)card.append(el("p","Shared terms: "+m.terms.join(", ")));
+  card.append(button("Connect shared content",()=>{try{graph.linkSharedContent(n.id,target.id);render();$("status").textContent="Session-private association added. Not evidence."}catch(e){$("status").textContent=e.message}}));parent.append(card)}
+ if(!matches.documents.length)parent.append(el("p","Index additional local files to discover cross-document candidates.","muted"));
 }
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
