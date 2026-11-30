@@ -22,6 +22,20 @@ python3 -m http.server 8000 --directory dist
 ```
 Canonical records: knowledge/publications/<version-id>/record.json. Approved assets live beside records. Site and indexes are generated; do not hand-edit them. See docs/ARCHITECTURE.md and docs/INTAKE.md. Configure Settings → Pages → Source → GitHub Actions to deploy. The published URRT archive and Knowledge Foundation are live. The repository path is retained to preserve permanent Pages citations; see docs/NEXUS.md.
 
+## Connect external AI clients (public read-only MCP)
+
+From a local checkout, build the public catalog and install the pinned MCP dependencies:
+
+```sh
+python3 pipeline/build.py
+npm install --no-save --package-lock=false --ignore-scripts --omit=optional @modelcontextprotocol/server@2.3.1 zod@4.1.12
+node runtime/mcp.mjs
+```
+
+The last command starts a stdio MCP server, normally launched by an MCP-compatible client rather than used as an interactive terminal. Configure the client with the trusted local Node executable and the absolute path to `runtime/mcp.mjs`. Its four available tools are `nexus_search`, `nexus_inspect`, `nexus_connections` and `nexus_compare`. This server reads the built public catalog; it does not connect to a live browser session, access private files or accounts, change the graph, execute navigation, or send messages. Update the checkout and rebuild to refresh the catalog. Client-specific configuration and compatibility vary; the stdio protocol is tested with a synthetic client.
+
+See [AI integration architecture](docs/AI_INVESTIGATIONS.md) for the separation between available resource capabilities and authorized transport operations.
+
 ## Private connectors (local prototype)
 See [local connector setup](docs/CONNECTORS.md) and [AI investigation direction](docs/AI_INVESTIGATIONS.md). Account metadata import is restricted to a loopback-hosted Nexus instance; public Pages does not request OAuth credentials.
 

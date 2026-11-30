@@ -15,6 +15,11 @@ function fixture(){
 test("command registry returns public projections and rejects unknown/private operations",()=>{
  const {g,b}=fixture(),c=createCommands(g);
  assert.equal(commandTools().length,4);
+ const published=commandTools();for(const t of published){const p=t.function.parameters;assert.equal(p.additionalProperties,false);for(const [key,s] of Object.entries(p.properties)){assert.equal(s.minLength,1);assert.equal(s.maxLength,key==="query"?120:700);assert.ok(p.required.includes(key))}}
+ published[0].function.parameters.properties.query.maxLength=9999;assert.equal(commandTools()[0].function.parameters.properties.query.maxLength,120);
+ assert.throws(()=>c.execute("nexus_search",{query:"x".repeat(121)}),/Invalid command arguments/);
+ assert.throws(()=>c.execute("nexus_inspect",{id:"x".repeat(701)}),/Invalid command arguments/);
+ assert.throws(()=>c.execute("nexus_search",{query:"   "}),/Invalid command arguments/);
  assert.equal(c.execute("nexus_search",{query:"PRIVATE_FILENAME"}).items.length,0);
  assert.throws(()=>c.execute("nexus_inspect",{id:b.nodes[1].id}),/public investigation scope/);
  assert.throws(()=>c.execute("nexus_connections",{id:b.nodes[0].id}));
