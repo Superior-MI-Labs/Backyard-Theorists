@@ -39,6 +39,8 @@ jobs:
         run: node tests/investigation-browser.mjs
       - name: Paired account and private investigation browser qualification
         run: node tests/private-investigation-browser.mjs
+      - name: Source-bound derived content browser qualification
+        run: node tests/derived-browser.mjs
       - name: Live external provider compatibility
         continue-on-error: true
         timeout-minutes: 2

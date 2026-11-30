@@ -3,8 +3,8 @@ export const LOCAL_LIMIT=1000;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const isLocalId=id=>typeof id==="string"&&/^local:[a-f0-9-]{36}:[0-9]+$/i.test(id)&&uuid.test(id.split(":")[1]);
 const formats={
- pdf:["PDF","application/pdf"],png:["Image","image/png"],jpg:["Image","image/jpeg"],jpeg:["Image","image/jpeg"],gif:["Image","image/gif"],webp:["Image","image/webp"],bmp:["Image","image/bmp"],
- mp4:["Video","video/mp4"],webm:["Video","video/webm"],ogv:["Video","video/ogg"],mov:["Video","video/quicktime"],mp3:["Audio","audio/mpeg"],wav:["Audio","audio/wav"],ogg:["Audio","audio/ogg"],m4a:["Audio","audio/mp4"],flac:["Audio","audio/flac"],
+ pdf:["PDF","application/pdf"],png:["Image","image/png"],jpg:["Image","image/jpeg"],jpeg:["Image","image/jpeg"],gif:["Image","image/gif"],webp:["Image","image/webp"],bmp:["Image","image/bmp"],tif:["Image",null],tiff:["Image",null],
+ mp4:["Video","video/mp4"],webm:["Video","video/webm"],ogv:["Video","video/ogg"],mov:["Video","video/quicktime"],mkv:["Video",null],mp3:["Audio","audio/mpeg"],wav:["Audio","audio/wav"],ogg:["Audio","audio/ogg"],m4a:["Audio","audio/mp4"],flac:["Audio","audio/flac"],
  csv:["Dataset","text/plain"],srt:["Captions","text/plain"],vtt:["Captions","text/plain"],md:["Markdown","text/plain"],txt:["Text","text/plain"],json:["Text","text/plain"],xml:["Text","text/plain"],html:["Text","text/plain"],htm:["Text","text/plain"],svg:["Text","text/plain"],js:["Text","text/plain"],mjs:["Text","text/plain"],ts:["Text","text/plain"],py:["Text","text/plain"],css:["Text","text/plain"],log:["Text","text/plain"],rtf:["Text","text/plain"],
  docx:["Document",null],doc:["Document",null],odt:["Document",null],xlsx:["Spreadsheet",null],pptx:["Document",null],zip:["Archive",null]
 };

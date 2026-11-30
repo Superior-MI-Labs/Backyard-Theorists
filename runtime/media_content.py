@@ -20,7 +20,10 @@ MAX_PACKAGE=512*1024
 MEDIA={"wav":"wav","mp3":"mp3","mp4":"mov","mov":"mov","m4a":"mov","webm":"matroska","mkv":"matroska","ogg":"ogg","ogv":"ogg","flac":"flac"}
 IMAGES={"png","jpg","jpeg","webp","bmp","tif","tiff"}
 def read_bounded(path,limit):
-    with path.open("rb") as stream:
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("Expected regular file")
         raw=stream.read(limit+1)
     if len(raw)>limit:
         raise ValueError("Output exceeds limit")
@@ -68,7 +71,7 @@ def sandbox(work,command,*,model=None,whisper=None,timeout=60):
 
 def build_package(kind,source,work,*,language="eng",model=None,whisper=None,run=sandbox):
     ext=source.suffix.lower().lstrip(".")
-    if kind=="ocr" and ext not in IMAGES|{"pdf"} or kind=="speech" and ext not in MEDIA:
+    if kind not in {"ocr","speech"} or (kind=="ocr" and ext not in IMAGES|{"pdf"}) or (kind=="speech" and ext not in MEDIA):
         raise ValueError("Unsupported source format")
     raw=read_bounded(source,MAX_SOURCE)
     if not raw:
@@ -83,7 +86,7 @@ def build_package(kind,source,work,*,language="eng",model=None,whisper=None,run=
             raise ValueError("Invalid installed OCR language")
         if ext=="pdf":
             run(work,["/usr/bin/pdftoppm","-f","1","-l","8","-scale-to","2400","-png","/work/"+copy.name,"/work/page"],timeout=90)
-            pages=sorted(work.glob("page-*.png"),key=lambda p:int(p.stem.split("-")[-1]))[:8]
+            pages=sorted((p for p in work.glob("page-*.png") if re.fullmatch(r"page-\d+\.png",p.name) and not p.is_symlink() and p.is_file()),key=lambda p:int(p.stem.split("-")[-1]))[:8]
             if not pages:
                 raise ValueError("No pages rasterized")
         else:
@@ -92,8 +95,10 @@ def build_package(kind,source,work,*,language="eng",model=None,whisper=None,run=
         for i,page in enumerate(pages,1):
             if remaining<=0:
                 partial=True;break
+            (work/"ocr.txt").unlink(missing_ok=True)
             run(work,["/usr/bin/tesseract","/work/"+page.name,"/work/ocr","-l",language],timeout=45)
             result=read_bounded(work/"ocr.txt",1024*1024)
+            result.decode("utf-8",errors="strict")
             text=result[:remaining].decode("utf-8",errors="ignore")
             if len(result)>remaining:
                 partial=True
