@@ -108,6 +108,15 @@ try{
  assert.ok(!JSON.stringify(vision).includes("PRIVATE_IMAGE"));
  assert.ok(!(await page.evaluate(()=>localStorage.getItem("backyard-nexus-workspace-v1"))).includes("Fixture image observation"));
  await page.reload();await page.getByRole("button",{name:"Research workspace",exact:true}).first().click();
- await page.getByRole("heading",{name:"Accepted investigation findings",exact:true}).waitFor();assert.ok((await page.locator("#content").innerText()).includes(savedFinding.finding));assert.deepEqual(unexpected,[]);
+ await page.getByRole("heading",{name:"Accepted investigation findings",exact:true}).waitFor();assert.ok((await page.locator("#content").innerText()).includes(savedFinding.finding));await page.getByRole("button",{name:"Continue finding",exact:true}).first().click();
+ await page.getByRole("heading",{name:"Continuing a retained finding",exact:true}).waitFor();
+ await page.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
+ await page.getByRole("textbox",{name:"Investigation question"}).fill("Reinspect prior source");
+ await page.getByRole("button",{name:"Start investigation",exact:true}).click();
+ await page.getByText(/Explored the selected public resource/).waitFor();
+ await page.getByRole("button",{name:"Accept finding into workspace",exact:true}).click();
+ const continued=(await stored()).findings;assert.equal(continued[0].parentId,savedFinding.id);assert.deepEqual(continued.find(f=>f.id===savedFinding.id),savedFinding);
+ await page.getByRole("button",{name:"Research workspace",exact:true}).first().click();await page.getByText("Follow-up to: "+savedFinding.goal,{exact:true}).waitFor();
+ assert.deepEqual(unexpected,[]);
  console.log("Investigation qualification passed: public-only commands, deterministic exploration, mocked Ollama tool calls, explicit acceptance");
 }finally{await browser?.close();server.kill()}

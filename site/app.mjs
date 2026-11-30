@@ -517,8 +517,13 @@ function renderNotes(){
  if(!local.canvases.length)s.append(note("Save an exploration to retain its nodes, positions, camera, filters and expansion state. External data itself is not copied."));
  s.append(heading("Accepted investigation findings"),note("Retained findings remain unreviewed. Source identities and inspected locators are preserved; external content is not mirrored."));
  for(const f of local.findings){const card=el("div",null,"card");card.append(el("h3",f.goal),el("small",f.model+" · "+f.created+" · unreviewed"),el("p",f.finding));
+ if(f.parentId){const parent=local.findings.find(v=>v.id===f.parentId);card.append(el("small","Follow-up to: "+(parent?.goal||"Removed or unavailable finding")))}
+ const children=local.findings.filter(v=>v.parentId===f.id);if(children.length)card.append(el("small",children.length+" retained follow-up"+(children.length===1?"":"s")));
  for(const ref of f.sources){const n=graph.nodes.get(ref.id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(ref.id)));else card.append(el("p",ref.label||ref.id));card.append(el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")));
  if(!n&&parseExternal(ref.id))card.append(button("Retrieve public reference",()=>{openDiscovery();discovery.recover=ref.id;renderDiscovery()}))}
+ const available=f.sources.filter(ref=>publicNode(graph.nodes.get(ref.id))&&can(graph.nodes.get(ref.id),"investigate"));
+ const follow=el("select");follow.setAttribute("aria-label","Follow-up source");for(const ref of available){const option=el("option",ref.label||ref.id);option.value=ref.id;follow.append(option)}
+ const resume=button("Continue finding",()=>startFindingInvestigation(f.id,follow.value));resume.disabled=!!investigation.controller||!available.length;follow.disabled=resume.disabled;card.append(follow,resume);if(!available.length)card.append(note("Retrieve a public reference before continuing."));
  card.append(button("Explore finding sources",()=>exploreInvestigationNodes(f.sources.map(s=>s.id))),button("Remove finding",()=>{local=normalizeResearch({...local,findings:local.findings.filter(v=>v.id!==f.id)});saveLocal();renderNotes()}));s.append(card)}
  s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
  for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
@@ -759,17 +764,23 @@ function renderSemantic(parent){
  if(semanticUI.results.length)block.append(button("Explore semantic candidates",()=>exploreInvestigationNodes(semanticUI.results.map(x=>x.id)),"semantic-candidate"));
  parent.append(block)
 }
-let investigation={contextId:null,goal:"",model:"deterministic",tag:"",mode:"researcher",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
+let investigation={parentId:null,contextId:null,goal:"",model:"deterministic",tag:"",mode:"researcher",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
 function startContextInvestigation(id){
  const n=graph.nodes.get(id);if(investigation.controller||!publicNode(n)||!can(n,"investigate"))return;
- investigation.contextId=id;investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();change({view:"investigate"});
+ investigation.parentId=null;investigation.contextId=id;investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();change({view:"investigate"});
+}
+function startFindingInvestigation(parentId,id){
+ const parent=local.findings.find(f=>f.id===parentId),n=graph.nodes.get(id);
+ if(investigation.controller||!parent?.sources.some(ref=>ref.id===id)||!publicNode(n)||!can(n,"investigate"))return;
+ investigation.parentId=parentId;investigation.contextId=id;investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();change({view:"investigate"});
 }
 function renderInvestigation(){
  const s=sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
  s.append(note("Deterministic mode uses existing search and graph operations, not AI. Local Ollama is optional and receives only the explicitly entered question and public results. Hosted Groq/OpenRouter requires the optional loopback companion and operator-configured credentials. Hosted requests transmit the public question and inspected public data; provider charges and retention rules may apply."));
  const goal=el("textarea");goal.maxLength=500;goal.value=investigation.goal;goal.placeholder="Public topic or question (e.g. URRT)";goal.setAttribute("aria-label","Investigation question");goal.disabled=!!investigation.controller;goal.oninput=()=>investigation.goal=goal.value;
  const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"],...Object.entries(HOSTED_MODELS).map(([id,label])=>[id,"Hosted "+label+" (local companion)"])]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
- if(investigation.contextId!==null){const n=graph.nodes.get(investigation.contextId),block=el("div",null,"card");block.append(heading("Selected investigation resource"),el("p",publicNode(n)?n.label:"Resource unavailable"),el("small",investigation.contextId));const clear=button("Clear resource context",()=>{investigation.contextId=null;investigation.trace=[];investigation.result=null;renderInvestigation()});clear.disabled=!!investigation.controller;block.append(clear);s.append(block)}
+ if(investigation.parentId){const parent=local.findings.find(f=>f.id===investigation.parentId),block=el("div",null,"card");block.append(heading("Continuing a retained finding"),el("p",parent?.goal||"Parent finding unavailable"),el("p",parent?.finding||""),note("The earlier finding stays in this browser. Only your new question and selected public resource are used by the model. Reinspect the source before retaining a follow-up."));s.append(block)}
+ if(investigation.contextId!==null){const n=graph.nodes.get(investigation.contextId),block=el("div",null,"card");block.append(heading("Selected investigation resource"),el("p",publicNode(n)?n.label:"Resource unavailable"),el("small",investigation.contextId));const clear=button("Clear resource context",()=>{investigation.parentId=null;investigation.contextId=null;investigation.trace=[];investigation.result=null;renderInvestigation()});clear.disabled=!!investigation.controller;block.append(clear);s.append(block)}
  s.append(goal,mode);
  if(investigation.model!=="deterministic"){const preset=el("select");preset.setAttribute("aria-label","Investigation operating mode");for(const [id,p] of Object.entries(MODES)){const opt=el("option",p.label+" · "+p.steps+" steps");opt.value=id;preset.append(opt)}preset.value=investigation.mode;preset.disabled=!!investigation.controller;preset.onchange=()=>{investigation.mode=preset.value;renderInvestigation()};s.append(preset,note(MODES[investigation.mode].instruction));const tag=el("input");tag.value=investigation.tag;tag.placeholder=investigation.model==="ollama"?"Installed local model tag":"Operator-configured hosted model ID";tag.setAttribute("aria-label",investigation.model==="ollama"?"Ollama model tag":"Hosted model ID");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag);
   const permissions=el("details");permissions.append(el("summary","Optional public provider retrieval"),note("Selected providers may receive public query terms chosen by the model. Maximum four retrieval operations per session. No private resources are available."));
@@ -779,12 +790,15 @@ function renderInvestigation(){
   if(investigation.controller)return;
   try{
    if(!investigation.goal.trim())throw Error("Enter a public research question");
+   const parentId=investigation.parentId,contextId=investigation.contextId;
+   if(parentId&&!local.findings.find(f=>f.id===parentId)?.sources.some(ref=>ref.id===contextId))throw Error("Parent finding or selected source unavailable");
    const isAI=investigation.model!=="deterministic",preset=isAI?investigation.mode:"researcher";
    const model=investigation.model==="ollama"?ollamaModel(investigation.tag):isAI?hostedModel(investigation.model,investigation.tag):deterministicModel();
    const providers=isAI&&MODES[preset].discovery?investigation.providers.slice():[];
    if(isAI&&!confirm((investigation.model==="ollama"?"Send public question and results to local Ollama?":"Send public question and results to "+HOSTED_MODELS[investigation.model]+" via the local companion? Provider charges and retention rules may apply.")+" "+(providers.length?"Model-generated public queries may also be sent to: "+providers.map(id=>PROVIDERS[id].label).join(", ")+". ":"")+(investigation.contextId?"Selected public resource ID will also be shared. ":"")+"Do not include private information."))return;
    const controller=new AbortController();investigation.controller=controller;investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();renderInvestigation();
-   investigation.result=await investigate({graph,model,goal:investigation.goal,contextId:investigation.contextId,providers,mode:preset,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
+   investigation.result=await investigate({graph,model,goal:investigation.goal,contextId,providers,mode:preset,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
+   if(parentId){investigation.result.parentId=parentId;investigation.result.continuationSource=contextId}
    investigation.controller=null;if(state.view==="investigate")renderInvestigation();
   }catch(e){investigation.controller=null;if(state.view==="investigate")status.textContent=e.message}
  },"primary");start.disabled=!!investigation.controller;
@@ -814,12 +828,12 @@ function renderInvestigation(){
    });accept.disabled=investigation.accepted.has(i);card.append(accept);s.append(card)
   }
  }
- if(result?.finding){s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
+ if(result?.finding){const canRetainFollowup=!result.parentId||(local.findings.some(f=>f.id===result.parentId&&f.sources.some(ref=>ref.id===result.continuationSource))&&result.citations.includes(result.continuationSource));if(!canRetainFollowup)s.append(note("A follow-up must cite its freshly inspected selected source and retain an available parent."));s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
  for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
  const save=button(investigation.saved?"Finding retained":"Accept finding into workspace",()=>{
-  if(investigation.saved||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
-  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,mode:result.mode,created:new Date().toISOString(),sources:result.sources});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
- });save.disabled=investigation.saved||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
+  if(investigation.saved||!canRetainFollowup||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
+  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,mode:result.mode,created:new Date().toISOString(),sources:result.sources,parentId:result.parentId});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
+ });save.disabled=investigation.saved||!canRetainFollowup||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
  renderSemantic(s);
 }
 function render(){
