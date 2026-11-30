@@ -1,0 +1,23 @@
+# Nexus development roadmap
+
+Capability milestones, not deadlines. Development may overlap where foundations are shared. Do not equate merge with live deployment or mocked qualification with real account/runtime qualification.
+
+| Phase | Objective | Review gate |
+| --- | --- | --- |
+| 1 — Information foundation | Stable resource identity, graph, provenance, discovery, indexing, research continuity | Initial implementation |
+| 2 — Interactive presentation | Shared viewers, adaptive thumbnails, previews, spatial keyboard navigation | A: verify deployed graph, media/text previews and interaction usability |
+| 3 — Unified interaction | Typed operation contracts, graph operation representations, explicit arguments and results, shared human/AI operations | B: one complete search-to-result-to-inspection flow from the graph; keyboard and pointer; no automatic external requests |
+| 4 — Integrated intelligence | Contextual assistance, evidence-linked cross-resource reasoning, reviewable operations | C: investigate a selected resource, retain a sourced result and review a proposed action without leaving the workflow unnecessarily |
+| 5 — Universal connectivity | More public resource adapters, supported media, explicit browser and authorized account integration | Review actual provider compatibility and resource identity; distinguish links from retrieved content |
+| 6 — External agent access | Authorized live workspace sessions, scoped API/MCP adapters, optional extension | D: independently authenticated client, scoped read/action, cancellation and revocation tests |
+| 7 — Desktop and local workspace | Evaluate desktop packaging and native runtime capabilities after requirements are validated | Review platform isolation, packaging, user consent and real local runtime qualification |
+| 8 — Intelligent workflows | Composable operations, reusable investigations, connected applications and automation | E: end-to-end workflow with explicit authority, provenance, failure recovery and persistence boundaries |
+
+Initial phases 1–2 are implemented in main through PR #33. Production deployment and operator-specific integrations remain independently verifiable gates.
+
+## Engineering boundaries
+
+- One resource identity, graph, viewer policy and typed operation contract; no separate domain models for each client.
+- Operations are distinct from resources. Parameter controls and results may be projected into the graph, but are not arbitrary executable scripts.
+- Public/private scope, caller authorization, explicit network access, cancellation and bounded execution remain mandatory.
+- Batch related changes, require full qualification and review deployed behavior at milestones. Avoid new dependencies and parallel subsystems unless demonstrated necessary.

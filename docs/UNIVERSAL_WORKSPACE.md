@@ -77,3 +77,6 @@ Supported local files and approved publication assets resolve to a common viewer
 Initial graph presentation increment: a single interactive hover/keyboard media overlay uses the shared quick viewer for supported local media and approved published images. This does not yet add thumbnails inside the SVG, remote playback, or new resource kinds. The existing detail view is the expanded presentation, not an additional resource identity.
 
 Presentation refinement: zoom-dependent image decorations and bounded inert text quick previews reuse resource identity, safe format policy and the existing graph overlay. No remote-provider image fetch, generated video thumbnails, active website rendering or generic execution is introduced.
+
+## Unified interaction foundation
+Public discovery exposes one typed parameter descriptor, validator and bounded candidate operation shared by human discovery and authorized AI discovery. Candidate retrieval is separate from ingestion; the human explicitly adds results and AI operates within its existing session budget. This is the first operation contract for future interactive graph controls, not a persisted operation node or workflow executor. See [development roadmap](ROADMAP.md) for milestone review gates.
