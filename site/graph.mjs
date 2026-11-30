@@ -204,3 +204,15 @@ export function groupedLayout(ids,graph){
  }
  return points;
 }
+
+ // A drilldown is a graph projection, not a second catalog or a new node kind.
+export const relationGroup=e=>JSON.stringify([e.origin,e.type,e.predicate||""]);
+export function drillMembers(graph,scope,{historical=true,origin="",limit=LIMIT}={}){
+ if(!scope||!graph.inScope(scope.root,historical))return [];
+ const ids=new Set([scope.root]);
+ for(const {edge,node} of graph.neighbors(scope.root,{historical,origin})){
+  if(scope.group&&relationGroup(edge)!==scope.group)continue;
+  if(ids.size>=limit)break;ids.add(node.id);
+ }
+ return [...ids];
+}

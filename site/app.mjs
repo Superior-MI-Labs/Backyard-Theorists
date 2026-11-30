@@ -1,6 +1,6 @@
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
-import {normalizeResearch,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
-import {makeGraph,branchView,previewLayout,layout,groupedLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
+import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
+import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -34,7 +34,7 @@ let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",re
 let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0},menu=null,externalBusy=new Set();
 try{local=normalizeResearch(JSON.parse(localStorage.getItem(storageKey)||"null"))}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
-const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],multi:[],hidden:[],hiddenEdges:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
+const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],multi:[],hidden:[],hiddenEdges:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null,scope:null,drillStack:[]});
 const filters=()=>({query:state.query,category:state.category,collection:state.collection,type:state.type,lens:state.lens,historical:state.historical});
 const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
@@ -59,7 +59,7 @@ function hashFor(){
  return "#nexus";
 }
 function store(replace){const hash=hashFor();lastHash=hash;history[replace?"replaceState":"pushState"]({nexus:true,state:clone(state),step},"",hash)}
-function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);return d}
+function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);const clean=canvasState(d);d.scope=clean.scope;d.drillStack=clean.drillStack;return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
  if(["submit","policy","notes","discover"].includes(p)){d.view=p;return d}
@@ -88,10 +88,11 @@ function change(patch,{replace=false,partial=false}={}){
 function navigate(id,{detail=false,expand=false}={}){
  const n=graph.nodes.get(id);if(!n)return;
  const historical=state.historical||!graph.inScope(id,false);
+ const scope=state.scope&&drillMembers(graph,state.scope,{historical,origin:state.origin}).includes(id)?state.scope:null;
  const visible=expand?state.visible:[id];
  const expanded=expand?[...new Set([...state.expanded,...state.trail,id])].slice(-LIMIT):[id];
  lastNodeClick=null;
- change({focus:id,selected:id,edge:null,visible,expanded,preview:null,trail:[],positions:expand?state.positions:[],spotlight:true,historical,isolate:false,camera:expand?state.camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
+ change({focus:id,selected:id,edge:null,visible,expanded,scope,drillStack:scope?state.drillStack:[],preview:null,trail:[],positions:expand?state.positions:[],spotlight:true,historical,isolate:false,camera:expand?state.camera:null,view:detail?"detail":"graph",tab:detail?id:state.tab})
 }
 function revealInspector(){if(matchMedia("(max-width:760px)").matches){$("app").classList.remove("no-inspector");$("app").classList.add("no-explorer")}}
 function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();
@@ -124,12 +125,12 @@ function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
  const expanded=graph.neighborhood(ids.slice(0,Math.min(ids.length,30)),{depth:1,historical:state.historical,origin:state.origin});
- change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
+ change({view:"graph",scope:null,drillStack:[],focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
 }
 function reset(){lastNodeClick=null;const d=initial();change(d)}
 function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
-function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null})}
-function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
+function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",scope:null,drillStack:[],visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null})}
+function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",scope:null,drillStack:[],visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
 function markSelection(){
  const e=activeEdge(),center=state.spotlight?(state.preview||state.selected):null;
  const direct=new Set(center?[center,...graph.neighbors(center,{historical:state.historical,origin:state.origin}).map(v=>v.node.id)]:e?[e.from,e.to]:[]);
@@ -173,6 +174,7 @@ function renderChrome(){
  const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
  renderResults();
  const crumb=$("crumb");crumb.replaceChildren(button("Nexus",reset));
+ if(state.drillStack.length){for(const [i,frame] of state.drillStack.entries()){crumb.append(el("span","›"),button(compact(frame.label,22),()=>returnDrill(i)))}crumb.append(el("span","›"),el("span","Scoped view","preview-label"))}
  const n=graph.nodes.get(state.focus)||selected();
  if(n?.work&&n.type!=="work"){const w=graph.nodes.get(workId(n.work));if(w){crumb.append(el("span","›"),button(compact(w.label,32),()=>navigate(w.id)))}}
  if(n){crumb.append(el("span","›"),el("span",compact(n.label,62)))}
@@ -235,16 +237,31 @@ function renderDetails(){
  }
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));if(state.multi.length===2)actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)),button("Drill into neighborhood",()=>drillInto(n.id)));if(state.multi.length===2)actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
- const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});if(related.length){d.append(heading("Connections · "+related.length));const groups=new Map();for(const v of related){const k=v.edge.predicate||REL[v.edge.type]?.label||v.edge.type;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}for(const [k,vs] of groups){const group=el("details",null,"connection-group");group.open=related.length<=12;group.append(el("summary",k+" · "+vs.length));let shown=0;const rows=el("div");const more=button("Show more",()=>add());function add(){for(const v of vs.slice(shown,shown+20))rows.append(relationRow(v.edge,n.id));shown+=20;more.hidden=shown>=vs.length}group.append(rows,more);add();d.append(group)}}
+ const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});if(related.length){d.append(heading("Connections · "+related.length));const groups=new Map();for(const v of related){const k=relationGroup(v.edge);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}for(const [k,vs] of groups){const group=el("details",null,"connection-group"),name=vs[0].edge.predicate||REL[vs[0].edge.type]?.label||vs[0].edge.type;group.open=related.length<=12;group.append(el("summary",name+" · "+vs.length),button("Drill into "+name,()=>drillInto(n.id,k,name)));let shown=0;const rows=el("div");const more=button("Show more",()=>add());function add(){for(const v of vs.slice(shown,shown+20))rows.append(relationRow(v.edge,n.id));shown+=20;more.hidden=shown>=vs.length}group.append(rows,more);add();d.append(group)}}
 }
 function graphView(){
- const roots=state.isolate?graph.search(filters()).map(n=>n.id):state.visible;
- const allowed=new Set((state.isolate?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
- return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
+ const scoped=state.scope?drillMembers(graph,state.scope,{historical:state.historical,origin:state.origin}):null;
+ const matches=state.isolate?graph.search(filters()).map(n=>n.id):null;
+ const roots=scoped?(matches?scoped.filter(id=>matches.includes(id)):scoped):matches||state.visible;
+ const allowed=new Set((scoped||matches?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
+ return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate||scoped?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
+}
+function drillInto(id,group=null,label="All relationships"){
+ if(!graph.nodes.has(id))return;
+ if(state.drillStack.length>=8){$("status").textContent="Drilldown depth limit reached; return to a parent before drilling further.";return}
+ const root=graph.nodes.get(id),scope={root:id,group};
+ const frame={label:state.scope?graph.nodes.get(state.scope.root)?.label||state.scope.root:"Parent canvas",state:canvasState(state,false)};
+ const roots=drillMembers(graph,scope,{historical:true,origin:""});
+ change({view:"graph",scope,drillStack:[...state.drillStack,frame],focus:id,selected:id,edge:null,visible:roots,expanded:[],preview:null,trail:[],multi:[],hidden:[],hiddenEdges:[],positions:[],camera:null,spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false});
+ $("status").textContent="Drilldown: "+root.label+" · "+label+" · "+roots.length+" nodes (bounded)";
+}
+function returnDrill(index=state.drillStack.length-1){
+ const frame=state.drillStack[index];if(!frame)return;
+ change({...restore(frame.state),drillStack:state.drillStack.slice(0,index)});
 }
 function applyLayout(mode){
  const ids=graphView().visible,positions=mode==="grouped"?groupedLayout(ids,graph):layout(ids,state.focus);
@@ -269,6 +286,7 @@ function renderGraph(){
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
  tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
+ if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -307,7 +325,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
+ content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -432,7 +450,7 @@ function renderNotes(){
  s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
  for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
  c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"),el("p",p.reason));
- if(a&&b)c.append(button("Edit proposal",()=>editProposal(p.from,p.to,p)),button("Explore proposal",()=>change({view:"graph",visible:[p.from,p.to],expanded:[],preview:null,trail:[],spotlight:false,selected:p.from,focus:p.from,positions:[],camera:null,hidden:[],hiddenEdges:[],isolate:false,origin:"private"})));
+ if(a&&b)c.append(button("Edit proposal",()=>editProposal(p.from,p.to,p)),button("Explore proposal",()=>change({view:"graph",scope:null,drillStack:[],visible:[p.from,p.to],expanded:[],preview:null,trail:[],spotlight:false,selected:p.from,focus:p.from,positions:[],camera:null,hidden:[],hiddenEdges:[],isolate:false,origin:"private"})));
  for(const id of [p.from,p.to].filter(id=>!graph.nodes.has(id)&&parseExternal(id)))c.append(button("Retrieve "+id,()=>{openDiscovery();discovery.recover=id;renderDiscovery()}));
  c.append(button("Remove proposal",()=>removeProposal(p.id)));s.append(c)}
  s.append(heading("Collected citations"));
@@ -457,10 +475,10 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action("Drill into neighborhood",()=>drillInto(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
- else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
- if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
+ else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
+ if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
 }
@@ -471,7 +489,7 @@ async function runDiscovery(){
  const results=await Promise.all(discovery.providers.map(async provider=>{try{return {provider,nodes:await searchProvider(provider,q)}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
  if(epoch!==discovery.epoch)return;discovery.busy=false;discovery.results=results;if(state.view==="discover")renderDiscovery();
 }
-function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
+function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
 async function retrieve(id){
  if(externalBusy.has(id))return;externalBusy.add(id);$("status").textContent="Retrieving provider relationships…";
  const original=state;
