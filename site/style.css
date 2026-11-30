@@ -33,3 +33,6 @@
 .resource-quick-preview{margin:12px 0}.resource-quick-preview>div:not([hidden]){display:grid;gap:7px;margin-top:8px}.resource-quick-preview img{display:block;max-width:100%;max-height:180px;object-fit:contain}.resource-quick-preview .media-player{min-height:0;max-height:180px}.resource-quick-preview audio{max-width:100%}
 
 .graph-wrap>svg[aria-label="Interactive knowledge graph"]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.graph-node:focus-visible .halo{opacity:1;stroke-width:3;stroke-dasharray:none}
+
+/* One bounded overlay, outside the SVG and above the graph. Media never changes layout. */
+.graph-media-preview{position:absolute;z-index:3;display:grid;gap:8px;width:min(270px,calc(100% - 8px));max-height:calc(100% - 8px);overflow:auto;padding:10px;border:1px solid var(--accent);border-radius:8px;background:var(--panel);box-shadow:0 10px 24px #0009}.graph-media-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.graph-media-heading strong{min-width:0;overflow-wrap:anywhere;font-size:12px}.graph-media-heading button{padding:3px 6px;font-size:11px}.graph-media-body img{display:block;width:100%;max-height:160px;object-fit:contain}.graph-media-body .media-player{max-height:160px;min-height:0}.graph-media-body audio{min-height:40px!important}.graph-media-preview>button{font-size:12px}
