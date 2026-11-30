@@ -85,6 +85,13 @@ try{
  await page.getByRole("button",{name:"Approve graph focus",exact:true}).click();
  await page.locator(".graph-node").first().waitFor();
  assert.ok(!page.url().endsWith("#investigate"));
+ await page.locator("#details").getByRole("button",{name:"Investigate this resource",exact:true}).click();
+ await page.getByRole("heading",{name:"Selected investigation resource",exact:true}).waitFor();
+ await page.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
+ await page.getByRole("textbox",{name:"Investigation question"}).fill("What is this?");
+ await page.getByRole("button",{name:"Start investigation",exact:true}).click();
+ await page.getByText(/Explored the selected public resource/).waitFor();
+ await page.getByRole("button",{name:"Clear resource context",exact:true}).click();
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();

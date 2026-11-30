@@ -1,6 +1,6 @@
 // Capability decisions are local policy, not provider-supplied executable instructions.
 export function resourceCapabilities(node){
- const caps=new Set(["inspect","expand","drilldown"]);
+ const caps=new Set(["inspect","focus","expand","drilldown"]);
  if(!node)return new Set();
  if(node.local){
   if(node.type==="local-file")caps.add("download");
@@ -14,7 +14,8 @@ export function resourceCapabilities(node){
  }
  if(node.type==="source"){caps.add("open-source");caps.add("collect-citation")}
  if(node.record)caps.add("collect-citation");
- caps.add("discover");caps.add("pin");caps.add("share");
+ if(node.visibility==="session-private")return new Set(["inspect","focus","expand","drilldown"]);
+ caps.add("discover");caps.add("pin");caps.add("share");caps.add("investigate");
  return caps;
 }
 export const can=(node,cap)=>resourceCapabilities(node).has(cap);
