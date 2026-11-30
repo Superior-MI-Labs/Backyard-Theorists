@@ -27,3 +27,13 @@ See [local connector setup](docs/CONNECTORS.md) and [AI investigation direction]
 
 ## Optional hosted inference (local only)
 Build the site as above. Configure an exact tool-capable model ID in `NEXUS_GROQ_MODEL` or `NEXUS_OPENROUTER_MODEL`, and its matching `GROQ_API_KEY` or `OPENROUTER_API_KEY` in the local process environment (never commit credentials). Run `python3 runtime/gateway.py --port 8000` and open http://127.0.0.1:8000/#investigate. Select the matching hosted provider and exact configured model. Public question and graph results are sent to the chosen provider only after confirmation; pricing, quota and data retention depend on the provider/model. The process caps inference at 48 requests; use provider-side spend limits as well. No hosted inference on GitHub Pages. Local Ollama reasoning/embeddings/vision remain available on a trusted loopback instance with cloud disabled.
+
+## Offline OCR and speech extraction (optional Linux helper)
+Install trusted distribution packages for `bubblewrap`, `tesseract-ocr`, the desired Tesseract language data, `poppler-utils` and `ffmpeg`. For speech, separately install a trusted whisper.cpp CLI and local model (a self-contained CLI or system-library installation; no automatic downloads). The helper requires working unprivileged user namespaces; if unavailable it fails closed. From the repository root:
+
+```sh
+python3 -m runtime.media_content ocr --input ~/private/scan.pdf --output ~/private/scan-content.json
+python3 -m runtime.media_content speech --input ~/private/video.mp4 --output ~/private/video-content.json --whisper /absolute/path/to/whisper-cli --model /absolute/path/to/local-model.bin
+```
+
+Choose the original file in Nexus, open details and select Attach offline OCR/transcript package. Generated sections carry page or timestamp locators, remain unreviewed and session-private. The source hash must match exactly. OCR is bounded to eight PDF pages; speech to 120 seconds. This is an optional local workflow, not an installed service on GitHub Pages. Review generated text before relying on it. See docs/UNIVERSAL_WORKSPACE.md.

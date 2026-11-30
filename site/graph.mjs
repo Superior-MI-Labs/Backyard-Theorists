@@ -2,6 +2,7 @@
 import {parseExternal} from "./providers.mjs";
 import {privateRelation} from "./research.mjs";
 import {isLocalId,LOCAL_LIMIT} from "./resources.mjs";
+import {derivedKind} from "./derived-content.mjs";
 import {lexicalCandidates,exactReferences,SECTION_LIMIT,SECTION_CHARS,canIndex,createSectionIndex} from "./content.mjs";
 export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
@@ -103,18 +104,19 @@ export function makeGraph(data){
  }
  function ingestSections(fileId,result){
   const file=nodes.get(fileId);
-  if(!canIndex(file))throw Error("Local text resource unavailable");
-  if(file.contentIndexed)return graphSections(fileId);
+  const generated=!!result.derivedKind;
+  if(generated?(!derivedKind(file)||derivedKind(file)!==result.derivedKind||result.derivedEngine!==(result.derivedKind==="ocr"?"tesseract":"whisper.cpp")):!canIndex(file))throw Error("Local text resource unavailable");
+  if(file.contentIndexed&&(!generated||graphSections(fileId).length))return graphSections(fileId);
   const items=result.sections;
   if(!Array.isArray(items)||items.length>SECTION_LIMIT||items.some(s=>typeof s.text!=="string"||s.text.length>SECTION_CHARS||!Number.isSafeInteger(s.start)||!Number.isSafeInteger(s.end)||s.end-s.start!==s.text.length))throw Error("Invalid section projection");
   const count=[...nodes.values()].filter(n=>n.local).length;
   if(count+items.length>LOCAL_LIMIT)throw Error("Session resource limit reached; remove a collection first.");
   // A reserved numeric range separates derived sections from original file/folder IDs.
   const base=1000+Number(fileId.split(":").at(-1))*SECTION_LIMIT;
-  const created=items.map((s,i)=>({id:"local:"+file.collectionId+":"+(base+i),type:"local-section",local:true,collection:"local",collectionId:file.collectionId,visibility:"session-private",parent:fileId,label:s.label,description:s.locator|| (s.page?"PDF page "+s.page:s.part?"Office part "+s.part+" · extracted lines "+s.startLine+"–"+s.endLine:"Lines "+s.startLine+"–"+s.endLine),source:(s.locator?s.locator+" · ":s.page?"Page "+s.page+" extracted text: ":s.part?s.part+" extracted text: ":"")+"Decoded UTF-16 offsets "+s.start+"–"+s.end+" (end exclusive)",page:s.page||null,part:s.part||null,text:s.text,start:s.start,end:s.end,startLine:s.startLine,endLine:s.endLine,references:s.references,capabilities:["inspect","expand","drilldown"]}));
+  const created=items.map((s,i)=>({id:"local:"+file.collectionId+":"+(base+i),type:"local-section",local:true,collection:"local",collectionId:file.collectionId,visibility:"session-private",parent:fileId,label:s.label,description:s.locator|| (s.page?"PDF page "+s.page:s.part?"Office part "+s.part+" · extracted lines "+s.startLine+"–"+s.endLine:"Lines "+s.startLine+"–"+s.endLine),source:(s.locator?s.locator+" · ":s.page?"Page "+s.page+" extracted text: ":s.part?s.part+" extracted text: ":"")+"Decoded UTF-16 offsets "+s.start+"–"+s.end+" (end exclusive)",page:s.page||null,part:s.part||null,derivedEngine:generated?result.derivedEngine:null,text:s.text,start:s.start,end:s.end,startLine:s.startLine,endLine:s.endLine,references:s.references,capabilities:["inspect","expand","drilldown"]}));
   if(created.some(n=>nodes.has(n.id)))throw Error("Section identity collision");
-  for(const n of created){node(n);reindex(n);sectionIndex.add(n);edge(fileId,n.id,"local-contains",{origin:"local",source:n.source,attribution:"Local text extraction",predicate:"Contains text section"})}
-  file.contentIndexed=true;file.contentTruncated=!!result.truncated;file.contentBytes=result.bytes;file.extractedChars=result.extractedChars;file.contentPages=result.pages;
+  for(const n of created){node(n);reindex(n);sectionIndex.add(n);edge(fileId,n.id,"local-contains",{origin:"local",source:n.source,attribution:generated?"Unreviewed "+result.derivedEngine+" output":"Local text extraction",predicate:"Contains text section"})}
+  file.contentIndexed=true;file.contentTruncated=!!result.truncated;file.contentBytes=result.bytes;file.extractedChars=result.extractedChars;file.contentPages=result.pages;file.derivedEngine=generated?result.derivedEngine:null;
   return created;
  }
  function graphSections(fileId){return (adj.get(fileId)||[]).filter(e=>e.from===fileId&&nodes.get(e.to)?.type==="local-section").map(e=>nodes.get(e.to))}

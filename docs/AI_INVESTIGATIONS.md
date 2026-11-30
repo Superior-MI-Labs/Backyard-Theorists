@@ -39,3 +39,5 @@ Six operating presets share the same runner, with enforced step budgets and inde
 
 ## Explicit private collection investigations
 A local-only Ollama adapter can inspect one selected collection of existing private nodes, including indexed sections, with explicit confirmation. The shared read commands capture allowed node identities at launch and refuse other nodes, public discovery, proposals and action tools. No hosted model, persistence, export, automatic file reads or account retrieval in private mode. Results and trace are cleared when leaving Local files, clearing the run or removing a collection. The daemon must be trusted and configured local-only/offline; the browser cannot prove its network isolation. Account metadata refresh/disconnect remain human-invoked companion operations, not AI tools. External writes remain disabled.
+
+Offline generated OCR and speech sections can be inspected by explicitly scoped private investigations using the existing read command. They remain unreviewed machine output, not ground truth or verified evidence. No automatic extraction or hosted private data transfer.
