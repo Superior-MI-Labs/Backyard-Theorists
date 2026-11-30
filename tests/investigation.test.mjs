@@ -5,7 +5,7 @@ import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters,discoveryCollection} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
-import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable} from "../site/investigation.mjs";
+import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
 function fixture(){
@@ -211,4 +211,17 @@ test("explicit multi-resource context is bounded, public and uses existing inspe
  await assert.rejects(investigate({graph:g,model:deterministicModel(),goal:"Compare",contextId:ids[0],contextIds:ids}),/Select one to four/);
  let received;await investigate({graph:g,goal:"Compare",contextIds:ids,model:{label:"Fixture",next:async v=>{received=v.contextIds;v.contextIds.push(b.root);return {name:"nexus_finish",args:{finding:"No inspected sources.",citations:[]}}}}});
  assert.deepEqual(ids,["urrt-archive-01","urrt-archive-02"]);assert.equal(received[0],ids[0]);
+});
+
+test("finding source checks use exact inspected public projections rather than labels or search hits",async()=>{
+ const {g,b}=fixture(),id="urrt-archive-01",other="urrt-archive-02";
+ const r=await investigate({graph:g,model:deterministicModel(),goal:"Compare sources",contextIds:[id,other]});
+ assert.ok(findingSourcesCurrent(g,r));assert.equal(inspectedSnapshots(r).length,2);
+ const n=g.nodes.get(id),old=n.description;n.description="Changed indexed text";
+ assert.equal(findingSourcesCurrent(g,r),false);n.description=old;
+ assert.ok(findingSourcesCurrent(g,r));assert.equal(findingSourcesCurrent(g,{...r,private:true}),false);
+ assert.equal(findingSourcesCurrent(g,{...r,citations:[b.root]}),false);
+ assert.equal(findingSourcesCurrent(g,{...r,trace:[]}),false);
+ assert.equal(inspectionCurrent(g,inspectedSnapshots(r)[0]),true);
+ const snapshots=inspectedSnapshots(r);snapshots[0].description="Edited snapshot";assert.ok(findingSourcesCurrent(g,r));
 });
