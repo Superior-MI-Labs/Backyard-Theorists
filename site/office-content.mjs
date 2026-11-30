@@ -45,7 +45,7 @@ export async function readPart(zip,name){
  if(result.length!==e.plain||crc32(result)!==e.crc)fail();
  return decode.decode(result);
 }
-function xml(source){
+export function xml(source){
  if(/<!\s*(DOCTYPE|ENTITY)/i.test(source)||source.includes("\u0000"))throw Error("Office XML declarations/entities are not supported");
  const d=new DOMParser().parseFromString(source,"application/xml");
  if(d.getElementsByTagNameNS("*","parsererror").length)throw Error("Invalid Office XML");
