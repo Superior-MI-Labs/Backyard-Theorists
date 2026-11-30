@@ -52,15 +52,15 @@ export function createDiscoveryCommands(graph,{providers=[],signal,search=search
   if(!args||typeof args!=="object"||Array.isArray(args))throw Error("Invalid discovery arguments");
   if(name==="nexus_discover"){
    if(Object.keys(args).sort().join(",")!=="provider,query"||!allowed.has(args.provider)||typeof args.query!=="string"||!args.query.trim()||args.query.length>120||/[\x00-\x1f]/.test(args.query))throw Error("Public provider or query not authorized");
-   spend();const hits=await search(args.provider,args.query);assertActive();
+   spend();let hits;try{hits=await search(args.provider,args.query)}catch{assertActive();return {provider:args.provider,items:[],remaining,error:"Provider unavailable"}}assertActive();
    const nodes=hits.filter(n=>publicNode(n)&&parseExternal(n.id)?.provider===args.provider).slice(0,12);
    graph.ingest({nodes,edges:[]});
    return {provider:args.provider,items:nodes.map(summary),remaining};
   }
   if(name==="nexus_retrieve"){
    if(Object.keys(args).join(",")!=="id"||typeof args.id!=="string"||args.id.length>700||!publicNode(graph.nodes.get(args.id))||!allowed.has(parseExternal(args.id)?.provider))throw Error("Resource or provider not authorized");
-   spend();const batch=await expand(args.id);assertActive();
-   if(batch.root&&batch.root!==args.id)throw Error("Unexpected provider identity");
+   spend();let batch;try{batch=await expand(args.id)}catch{assertActive();return {id:args.id,items:[],remaining,error:"Provider unavailable"}}assertActive();
+   if(batch.root!==args.id||!Array.isArray(batch.nodes)||!batch.nodes.some(n=>n.id===args.id)||batch.nodes.some(n=>!publicNode(n)||!parseExternal(n.id)))throw Error("Unexpected provider identity");
    graph.ingest(batch);
    return {id:args.id,...createCommands(graph).execute("nexus_connections",{id:args.id}),remaining,providerPartial:!!batch.truncated};
   }

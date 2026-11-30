@@ -5,6 +5,14 @@ const MAX_STEPS=12, MAX_OUTPUT=180000, MAX_TIME=120000;
 const finishTool={type:"function",function:{name:"nexus_finish",description:"Finish with an unreviewed finding citing exact inspected node IDs. Do not invent evidence.",parameters:{type:"object",properties:{finding:{type:"string"},citations:{type:"array",items:{type:"string"}}},required:["finding","citations"],additionalProperties:false}}};
 const proposalTool={type:"function",function:{name:"nexus_propose_relationship",description:"Draft an unreviewed relationship between two inspected public resources; does not save it.",parameters:{type:"object",properties:{from:{type:"string"},to:{type:"string"},predicate:{type:"string",enum:PRIVATE_PREDICATES},reason:{type:"string"},citations:{type:"array",items:{type:"string"}}},required:["from","to","predicate","reason","citations"],additionalProperties:false}}};
 const clip=(v,n)=>typeof v==="string"?v.slice(0,n):"";
+function awaitActive(signal,operation){
+ return new Promise((resolve,reject)=>{
+  const abort=()=>{signal.removeEventListener("abort",abort);reject(Error("Investigation cancelled"))};
+  if(signal.aborted){abort();return}
+  signal.addEventListener("abort",abort,{once:true});
+  Promise.resolve().then(()=>{if(signal.aborted)throw Error("Investigation cancelled");return operation()}).then(resolve,reject).finally(()=>signal.removeEventListener("abort",abort));
+ });
+}
 export function deterministicModel(){
  return {label:"Deterministic exploration (no AI)",async next({goal,trace}){
   if(!trace.length)return {name:"nexus_search",args:{query:goal.slice(0,120)}};
@@ -31,12 +39,7 @@ export async function investigate({graph,model,goal,signal,providers=[],discover
  try{
   for(let i=0;i<MAX_STEPS;i++){
    if(controller.signal.aborted)return result("Cancelled or timed out");
-   const call=await new Promise((resolve,reject)=>{
-    const abort=()=>reject(Error("Investigation cancelled"));
-    if(controller.signal.aborted){abort();return}
-    controller.signal.addEventListener("abort",abort,{once:true});
-    Promise.resolve().then(()=>model.next({goal,trace:structuredClone(trace),signal:controller.signal,tools:structuredClone(tools)})).then(resolve,reject).finally(()=>controller.signal.removeEventListener("abort",abort));
-   });
+   const call=await awaitActive(controller.signal,()=>model.next({goal,trace:structuredClone(trace),signal:controller.signal,tools:structuredClone(tools)}));
    if(controller.signal.aborted)return result("Cancelled or timed out");
    if(!call||typeof call.name!=="string"||!call.args||JSON.stringify(call).length>6000)throw Error("Malformed model tool call");
    if(call.name==="nexus_finish"){
@@ -54,7 +57,7 @@ export async function investigate({graph,model,goal,signal,providers=[],discover
    }else if(["nexus_discover","nexus_retrieve"].includes(call.name)){
     // The existing provider transport may finish an in-flight request after cancellation,
     // but its result cannot enter the graph once this session is aborted.
-    output=await discovery.execute(call.name,call.args);
+    output=await awaitActive(controller.signal,()=>discovery.execute(call.name,call.args));
    }else output=commands.execute(call.name,call.args);
    if(controller.signal.aborted)return result("Cancelled or timed out");
    used+=JSON.stringify(output).length;if(used>MAX_OUTPUT)return result("Result budget reached");
