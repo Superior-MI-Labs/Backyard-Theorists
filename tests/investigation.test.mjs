@@ -200,3 +200,15 @@ test("discovery collections preserve existing public resource identities and cap
  const results=[{provider:"wikidata",nodes:[nodes[0],nodes[0],{...nodes[1],visibility:"session-private"},b.nodes[1],...nodes]},{provider:"wikipedia",error:"Unavailable",nodes:[external]}];
  assert.equal(discoveryCollection(results).length,36);assert.equal(discoveryCollection(results)[0],nodes[0]);assert.equal(discoveryCollection(results,{provider:"wikipedia"}).length,0);assert.deepEqual(discoveryCollection(results,{limit:2}).map(n=>n.id),[nodes[0].id,nodes[1].id]);
 });
+
+test("explicit multi-resource context is bounded, public and uses existing inspection/compare",async()=>{
+ const {g,b}=fixture(),ids=["urrt-archive-01","urrt-archive-02"];
+ const r=await investigate({graph:g,model:deterministicModel(),goal:"Compare selected sources",contextIds:ids,mode:"assistant"});
+ assert.match(r.status,/Complete/);assert.deepEqual(r.citations,ids);
+ assert.deepEqual(r.trace.filter(e=>e.name==="nexus_inspect").map(e=>e.args.id),ids);
+ assert.ok(r.trace.some(e=>e.name==="nexus_compare"));
+ for(const contextIds of [[],[ids[0],ids[0]],[ids[0],b.root],["missing"],Array(5).fill(ids[0])])await assert.rejects(investigate({graph:g,model:deterministicModel(),goal:"Compare",contextIds}),/public investigation resource/i);
+ await assert.rejects(investigate({graph:g,model:deterministicModel(),goal:"Compare",contextId:ids[0],contextIds:ids}),/Select one to four/);
+ let received;await investigate({graph:g,goal:"Compare",contextIds:ids,model:{label:"Fixture",next:async v=>{received=v.contextIds;v.contextIds.push(b.root);return {name:"nexus_finish",args:{finding:"No inspected sources.",citations:[]}}}}});
+ assert.deepEqual(ids,["urrt-archive-01","urrt-archive-02"]);assert.equal(received[0],ids[0]);
+});
