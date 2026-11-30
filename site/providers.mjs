@@ -1,7 +1,7 @@
 // Public, read-only provider registry. Remote content is untrusted text, never HTML.
 const agent="BackyardTheorists/1.0 (https://github.com/Superior-MI-Labs/Backyard-Theorists)";
 const MAX_BYTES=2*1024*1024,MAX_RESULTS=12,MAX_NEIGHBORS=20,MAX_CACHE=80;
-const cache=new Map(),pending=new Map();
+const cache=new Map(),pending=new Map(),lastRequest=new Map(),providerQueues=new Map();
 const text=(v,max=600)=>typeof v==="string"?v.slice(0,max):"";
 const qid=v=>typeof v==="string"&&/^Q[1-9]\d*$/.test(v);
 const pid=v=>typeof v==="string"&&/^P[1-9]\d*$/.test(v);
@@ -11,6 +11,9 @@ const now=()=>new Date().toISOString();
 const wiki=(base,params)=>base+"?"+new URLSearchParams({format:"json",formatversion:"2",origin:"*",maxlag:"5",...params});
 const wd="https://www.wikidata.org/w/api.php";
 const crossref="https://api.crossref.org/works",tvmaze="https://api.tvmaze.com";
+const gbif="https://api.gbif.org/v1/species",epmc="https://www.ebi.ac.uk/europepmc/webservices/rest",openlibrary="https://openlibrary.org";
+const epmcKey=k=>/^[A-Z]{2,5}\/[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(k);
+const olKey=k=>/^works\/OL[1-9]\d*W$|^authors\/OL[1-9]\d*A$/.test(k);
 const doi=v=>typeof v==="string"&&v.length<=240&&/^10\.\d{4,9}\/[!-~]+$/.test(v)&&!/[?#\\%]/.test(v)&&!v.split("/").some(part=>part==="."||part==="..");
 const wikiMeta=(label,host,scope)=>({label,license:"CC BY-SA 4.0; see article history and site terms",scope,home:"https://"+host+"/",endpoint:"https://"+host+"/w/api.php",adapter:"mediawiki",valid:numericKey,source:key=>"https://"+host+"/?curid="+key,revisionSource:rev=>"https://"+host+"/?oldid="+encodeURIComponent(rev)});
 const numericKey=k=>/^[1-9]\d*$/.test(k)&&pageid(k);
@@ -24,6 +27,9 @@ export const PROVIDERS={
  crossref:{label:"Crossref",license:"Bibliographic metadata and DOI references; full text and abstracts excluded",scope:"Scholarly publications · citation metadata",home:"https://www.crossref.org/",endpoint:crossref,adapter:"crossref",valid:doi,source:key=>"https://doi.org/"+key.split("/").map(encodeURIComponent).join("/")},
  wikibooks:wikiMeta("Wikibooks (English)","en.wikibooks.org","Education · open textbooks"),
  wikivoyage:wikiMeta("Wikivoyage (English)","en.wikivoyage.org","Geography · travel guides"),
+ gbif:{label:"GBIF Taxonomy",license:"Checklist-specific rights; see original dataset and GBIF citation guidelines",scope:"Biology · taxonomic name usages",home:"https://www.gbif.org/",endpoint:gbif,adapter:"gbif",valid:numericKey,source:key=>"https://www.gbif.org/species/"+key},
+ europepmc:{label:"Europe PMC",license:"Bibliographic metadata only; linked article rights vary",scope:"Life sciences · literature and citations",home:"https://europepmc.org/",endpoint:epmc,adapter:"europepmc",valid:epmcKey,source:key=>"https://europepmc.org/article/"+key},
+ openlibrary:{label:"Open Library",license:"Bibliographic metadata; linked works and covers have separate rights",scope:"Books · authors and literary works",home:openlibrary+"/",endpoint:openlibrary,adapter:"openlibrary",valid:olKey,source:key=>openlibrary+"/"+key},
  tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows and seasons",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>"https://api.tvmaze.com/"+(key.startsWith("show/")?"shows/":"seasons/")+key.split("/")[1]}
 };
 export const externalId=(provider,key)=>"external:"+provider+":"+key;
@@ -38,6 +44,15 @@ async function request(url,wm=false){
  const old=cache.get(url);if(old&&Date.now()-old.time<300000)return old.value;
  if(pending.has(url))return pending.get(url);
  const task=(async()=>{
+  // Open Library documents a low-volume, unauthenticated API budget. Serialize requests there.
+  if(u.origin===openlibrary){
+   const previous=providerQueues.get(u.origin)||Promise.resolve();
+   let release;const turn=new Promise(resolve=>{release=resolve});
+   providerQueues.set(u.origin,previous.then(()=>turn));await previous;
+   const wait=Math.max(0,1100-(Date.now()-(lastRequest.get(u.origin)||0)));
+   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+   lastRequest.set(u.origin,Date.now());release();
+  }
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try{
    const r=await fetch(url,{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer",headers:wm?{"Api-User-Agent":agent}:{},redirect:"error"});
@@ -67,6 +82,9 @@ const wikiNode=(provider,p)=>item(provider,String(p.pageid),p.title,p.extract||"
 const dndNode=(kind,v)=>item("dnd5e",kind+"/"+v.index,v.name,"2014 SRD "+kind,{scope:"D&D 5e · 2014 SRD 5.1 · "+kind,revision:"2014 SRD 5.1"});
 const crossrefNode=(v)=>{const key=String(v.DOI||"").toLowerCase();return item("crossref",key,v.title?.[0]||key,[v["container-title"]?.[0],v.published?.["date-parts"]?.[0]?.join("-"),v.type].filter(Boolean).join(" · "),{metadataUpdated:v.indexed?.["date-time"]||null,properties:[{property:"DOI",value:key},{property:"Authors",value:text((v.author||[]).slice(0,20).map(a=>a.name||[a.given,a.family].filter(Boolean).join(" ")).join("; "),600)},{property:"Publication type",value:text(v.type)},{property:"Publisher",value:text(v.publisher)},{property:"Cited by (provider count)",value:String(v["is-referenced-by-count"]??"Not supplied")}]})};
 const tvNode=(kind,v)=>item("tvmaze",kind+"/"+v.id,v.name||(kind==="season"?"Season "+v.number:"TV show "+v.id),[v.premiered||v.premiereDate,v.type,v.language].filter(Boolean).join(" · "),{properties:Object.entries({Type:v.type,Language:v.language,Genres:v.genres?.join(", "),Status:v.status,Premiere:v.premiered||v.premiereDate,Season:v.number,Ended:v.ended||v.endDate}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),200)}))});
+const gbifNode=v=>item("gbif",String(v.key),v.canonicalName||v.scientificName||v.name,[v.rank,v.taxonomicStatus].filter(Boolean).join(" · "),{properties:Object.entries({"Scientific name":v.scientificName,Rank:v.rank,"Taxonomic status":v.taxonomicStatus,"Checklist dataset":v.datasetKey,Kingdom:v.kingdom,Family:v.family}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),300)})),datasetKey:text(v.datasetKey,40)});
+const epmcNode=v=>item("europepmc",v.source+"/"+v.id,v.title||v.id,[v.journalTitle,v.pubYear].filter(Boolean).join(" · "),{properties:Object.entries({Authors:v.authorString,Journal:v.journalTitle,Year:v.pubYear,DOI:v.doi,"Publication type":v.pubType,"Cited by (provider count)":v.citedByCount}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),600)})),doi:doi(String(v.doi||"").toLowerCase())?v.doi.toLowerCase():null});
+const olNode=(key,v)=>item("openlibrary",key,v.title||v.name||key,[v.first_publish_year,v.author_name?.join(", ")].filter(Boolean).join(" · "),{revision:v.revision?String(v.revision):null,properties:Object.entries({Authors:v.author_name?.join(", "), "First publication year":v.first_publish_year,"Edition count":v.edition_count}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),500)}))});
 export async function searchProvider(provider,query){
  const q=text(query,120).trim();if(!q)return [];
  if(provider==="wikidata"){
@@ -86,6 +104,18 @@ export async function searchProvider(provider,query){
  if(PROVIDERS[provider]?.adapter==="tvmaze"){
   const d=await request(tvmaze+"/search/shows?"+new URLSearchParams({q}));
   return (Array.isArray(d)?d:[]).map(v=>v.show).filter(v=>numericKey(String(v?.id))).slice(0,MAX_RESULTS).map(v=>tvNode("show",v));
+ }
+ if(provider==="gbif"){
+  const v=await request(gbif+"/search?"+new URLSearchParams({q,limit:String(MAX_RESULTS)}));
+  return (v.results||[]).filter(n=>numericKey(String(n.key))).slice(0,MAX_RESULTS).map(gbifNode);
+ }
+ if(provider==="europepmc"){
+  const v=await request(epmc+"/search?"+new URLSearchParams({query:q,format:"json",resultType:"lite",pageSize:String(MAX_RESULTS)}));
+  return (v.resultList?.result||[]).filter(n=>epmcKey(n.source+"/"+n.id)).slice(0,MAX_RESULTS).map(epmcNode);
+ }
+ if(provider==="openlibrary"){
+  const v=await request(openlibrary+"/search.json?"+new URLSearchParams({q,limit:String(MAX_RESULTS),fields:"key,title,author_name,author_key,first_publish_year,edition_count"}));
+  return (v.docs||[]).filter(n=>olKey(String(n.key||"").replace(/^\//,""))).slice(0,MAX_RESULTS).map(n=>olNode(n.key.replace(/^\//,""),n));
  }
  throw Error("Unknown provider")
 }
@@ -169,6 +199,46 @@ export async function expandProvider(id){
   const show=/^https?:\/\/api\.tvmaze\.com\/shows\/([1-9]\d*)$/.exec(v._links?.show?.href||"");
   if(show){const n=item("tvmaze","show/"+show[1],v._links.show.name||"Show "+show[1]);nodes.push(n);edges.push(link(id,n.id,"Season of",root.url))}
   return {root:id,nodes,edges,truncated:false}
+ }
+ if(provider==="gbif"){
+  const v=await request(gbif+"/"+key);if(String(v.key)!==key)throw Error("Unexpected taxonomy identity");
+  const root=gbifNode(v),nodes=[root],edges=[];
+  for(const [field,label,name] of [["parentKey","Parent taxon",v.parent],["acceptedKey","Accepted taxon",v.accepted],["genusKey","Genus",v.genus],["familyKey","Family",v.family],["orderKey","Order",v.order],["classKey","Class",v.class],["phylumKey","Phylum",v.phylum],["kingdomKey","Kingdom",v.kingdom]]){
+   const k=String(v[field]);if(!numericKey(k)||k===key)continue;
+   const n=item("gbif",k,name||"Taxon "+k,"GBIF taxonomic usage");nodes.push(n);edges.push(link(id,n.id,label,root.url,{datasetKey:root.datasetKey}))
+  }
+  return {root:id,nodes,edges,truncated:false}
+ }
+ if(provider==="europepmc"){
+  const [src,num]=key.split("/");
+  const v=await request(epmc+"/search?"+new URLSearchParams({query:'EXT_ID:"'+num+'" AND SRC:'+src,format:"json",resultType:"lite",pageSize:"5"}));
+  const match=(v.resultList?.result||[]).find(n=>n.source===src&&String(n.id)===num);if(!match)throw Error("Article unavailable");
+  const root=epmcNode(match),nodes=[root],edges=[];
+  if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference");nodes.push(n);edges.push(link(id,n.id,"Registered DOI",root.url))}
+  // Europe PMC's references endpoint only exposes matched references for eligible articles.
+  let partial=false;
+  try{
+   const refs=await request(epmc+"/"+key+"/references?"+new URLSearchParams({format:"json",pageSize:String(MAX_NEIGHBORS),page:"1"}));
+   for(const v of (refs.referenceList?.reference||[]).slice(0,MAX_NEIGHBORS)){
+    if(!epmcKey(v.source+"/"+v.id)||v.source+"/"+v.id===key)continue;const n=epmcNode(v);nodes.push(n);edges.push(link(id,n.id,"Cites (matched reference)",root.url))
+   }
+   partial=Number(refs.hitCount||0)>edges.length;
+  }catch(error){partial=true;root.partialReason="Reference lookup unavailable; bibliographic metadata retained."}
+  return {root:id,nodes,edges,truncated:partial}
+ }
+ if(provider==="openlibrary"){
+  const v=await request(openlibrary+"/"+key+".json");if(String(v.key||"").replace(/^\//,"")!==key)throw Error("Unexpected catalog identity");
+  const root=olNode(key,v),nodes=[root],edges=[];
+  if(key.startsWith("works/")){
+   for(const a of (v.authors||[]).slice(0,MAX_NEIGHBORS)){const k=String(a.author?.key||a.key||"").replace(/^\//,"");if(!olKey(k)||!k.startsWith("authors/"))continue;
+    const n=item("openlibrary",k,k.split("/")[1],"Catalog author record");nodes.push(n);edges.push(link(id,n.id,"Authored by (catalog)",root.url))}
+  }else{
+   const d=await request(openlibrary+"/"+key+"/works.json?limit="+MAX_NEIGHBORS);
+   for(const v of (d.entries||[]).slice(0,MAX_NEIGHBORS)){const k=String(v.key||"").replace(/^\//,"");if(!olKey(k)||!k.startsWith("works/"))continue;
+    const n=olNode(k,v);nodes.push(n);edges.push(link(id,n.id,"Catalog work by author",root.url))}
+   return {root:id,nodes,edges,truncated:Number(d.size||0)>edges.length}
+  }
+  return {root:id,nodes,edges,truncated:(v.authors||[]).length>edges.length}
  }
  throw Error("Unsupported provider")
 }
