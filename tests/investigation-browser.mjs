@@ -99,6 +99,11 @@ try{
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();
  await page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]').locator("circle").nth(1).click();
+ const quick=page.locator(".resource-quick-preview");await quick.getByRole("button",{name:"Quick preview",exact:true}).click();
+ const quickImage=quick.locator("img");await quickImage.waitFor();assert.ok((await quickImage.getAttribute("src")).startsWith("blob:"));
+ await quick.getByRole("button",{name:"Close quick preview",exact:true}).click();assert.equal(await quickImage.count(),0);
+ await quick.getByRole("button",{name:"Quick preview",exact:true}).click();await quick.getByRole("button",{name:"Expand preview",exact:true}).click();
+ await page.getByLabel("Image zoom",{exact:true}).waitFor();await page.getByRole("button",{name:"Previous exploration",exact:true}).click();
  await page.getByRole("button",{name:"Open details",exact:true}).click();
  await page.getByText("Local AI image analysis",{exact:true}).click();
  await page.getByRole("textbox",{name:"Vision model tag"}).fill("fixture-vision");

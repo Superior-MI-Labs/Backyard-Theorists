@@ -1,10 +1,11 @@
 // Capability decisions are local policy, not provider-supplied executable instructions.
+import {resourceViewer} from "./resources.mjs";
 export function resourceCapabilities(node){
  const caps=new Set(["inspect","focus","expand","drilldown"]);
  if(!node)return new Set();
  if(node.local){
   if(node.type==="local-file")caps.add("download");
-  if(node.mime)caps.add("preview");
+  if(resourceViewer(node))caps.add("preview");
   return caps;
  }
  if(node.external){
@@ -15,6 +16,7 @@ export function resourceCapabilities(node){
  if(node.type==="source"){caps.add("open-source");caps.add("collect-citation")}
  if(node.record)caps.add("collect-citation");
  if(node.visibility==="session-private")return new Set(["inspect","focus","expand","drilldown"]);
+ if(resourceViewer(node))caps.add("preview");
  caps.add("discover");caps.add("pin");caps.add("share");caps.add("investigate");
  return caps;
 }

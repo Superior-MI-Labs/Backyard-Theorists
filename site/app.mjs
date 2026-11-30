@@ -1,7 +1,7 @@
 import {derivedKind,readDerived} from "./derived-content.mjs";
 import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
-import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
+import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
 import {publicNode,privateScope} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
@@ -47,7 +47,9 @@ let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",re
 const localSets=new Map(),previewURLs=new Set(),indexBusy=new Set(),privateHistory=new Map();
 let privateHistoryId=0;
 let visionController=null;
-function releasePreviews(){visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
+let quickPreviewURL=null;
+function releaseQuickPreview(){if(quickPreviewURL){URL.revokeObjectURL(quickPreviewURL);quickPreviewURL=null}}
+function releasePreviews(){releaseQuickPreview();visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
 function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -277,6 +279,7 @@ function provenance(parent,n){
  if(refs.length){parent.append(sub("Citations"));for(const {edge,node} of refs){parent.append(nodeRow(node,()=>openDetail(node.id)),el("small",edge.source))}}
 }
 function renderDetails(){
+ releaseQuickPreview();
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
   const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?(e.type==="local-reference"?"Literal source locator match in a private section; not evidence, endorsement or proof of citation.":e.type==="local-shared"?"User-selected shared-content candidate. Lexical overlap is not semantic equivalence or evidence.":"Observed local containment or extracted text structure. Session-private."):"Derived from the canonical publication structure."));
@@ -295,9 +298,9 @@ function renderDetails(){
  if(n.type==="author")d.append(note("Derived from publication credits. No author biography has been submitted."));
  if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.connector){info(d,"Connector",n.connector);info(d,"Snapshot retrieved",n.retrieved);d.append(note("Imported metadata only; not a live account connection."))}if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)));if(state.view!=="detail")appendIndexAction(d,n)}if(n.type==="local-section"){d.append(button("Open parent document",()=>openDetail(n.parent)));if(state.view!=="detail")appendContentSummary(d,n)}}
  if(n.type==="material"){
-  if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
  }
+ if(state.view!=="detail")appendQuickPreview(d,n);
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigateResource("focus",n.id)),button("Expand",()=>navigateResource("expand",n.id)),button("Open details",()=>navigateResource("inspect",n.id)));if(!n.local)actions.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
  if(publicNode(n)&&can(n,"investigate")){const b=button("Investigate this resource",()=>startContextInvestigation(n.id));b.disabled=!!investigation.controller;actions.append(b)}if(can(n,"discover"))actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>navigateResource("drilldown",n.id)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(can(n,"collect-citation"))actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
@@ -434,16 +437,36 @@ async function readBounded(url){
  try{while(true){const {done,value}=await reader.read();if(done)break;const room=MAX_PREVIEW-total;parts.push(decoder.decode(value.subarray(0,room),{stream:true}));total+=Math.min(value.length,room);if(value.length>room||total>=MAX_PREVIEW){truncated=true;await reader.cancel();break}}parts.push(decoder.decode());return {text:parts.join(""),truncated}}finally{reader.releaseLock()}
 }
 function csvRows(text,max=201){const rows=[];let row=[],field="",quoted=false;const push=()=>{row.push(field);field=""};for(let i=0;i<text.length&&rows.length<max;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===","){push()}else if(!quoted&&(c==="\n"||c==="\r")){if(c==="\r"&&text[i+1]==="\n")i++;push();rows.push(row);row=[]}else field+=c}if((field||row.length)&&rows.length<max&&!quoted){push();rows.push(row)}return rows}
+// Media element construction is shared by quick and expanded presentations.
+function mediaElement(n,viewer,url,quick=false){
+ if(viewer.kind==="image"){const im=el("img");im.src=url;im.alt=n.label;if(quick)im.loading="lazy";return im}
+ const media=el(viewer.kind,null,"preview media-player");media.controls=true;media.preload=quick?"none":"metadata";media.src=url;return media;
+}
+function appendQuickPreview(parent,n){
+ const viewer=resourceViewer(n);if(!viewer?.quick||!can(n,"preview"))return;
+ const panel=el("div",null,"resource-quick-preview"),show=button("Quick preview",()=>toggle(true)),body=el("div");body.hidden=true;show.setAttribute("aria-expanded","false");
+ function toggle(open){
+  releaseQuickPreview();body.replaceChildren();body.hidden=!open;show.setAttribute("aria-expanded",String(open));show.textContent=open?"Close quick preview":"Quick preview";
+  if(!open)return;
+  try{const file=n.local?localHandle(n):null;if(n.local&&!file)throw Error("File unavailable");
+   const url=n.local?(quickPreviewURL=URL.createObjectURL(previewBlob(file,n))):n.url;
+   body.append(mediaElement(n,viewer,url,true),button("Expand preview",()=>navigateResource("inspect",n.id)));
+  }catch{body.append(note("Preview unavailable. Open the resource details."))}
+ }
+ show.onclick=()=>toggle(body.hidden);panel.append(show,body);parent.append(panel);
+ if(viewer.source==="published"&&viewer.kind==="image")toggle(true);
+}
 async function renderMaterial(s,n){
- const file=n.local?localHandle(n):null;
- if(n.local){s.append(note("Local preview · session only · never uploaded"),button("Download local original",()=>downloadLocal(n)));if(!file){s.append(note("Select this file again to preview it."));return}if(!n.mime){s.append(note(officeKind(n)?"Index the document to explore extracted content. Original formatting is not rendered.":"No safe built-in preview for this file format. Download and open with an appropriate local application."));return}}
+ const viewer=resourceViewer(n),file=n.local?localHandle(n):null;
+ if(n.local){s.append(note("Local preview · session only · never uploaded"),button("Download local original",()=>downloadLocal(n)));if(!file){s.append(note("Select this file again to preview it."));return}if(!viewer){s.append(note(officeKind(n)?"Index the document to explore extracted content. Original formatting is not rendered.":"No safe built-in preview for this file format. Download and open with an appropriate local application."));return}}
  else s.append(el("p",n.item.rights,"muted"),anchor("Open original / download ↗",n.url,"card"));
- if(n.format==="PDF"){const f=el("iframe",null,"preview pdf");f.title=n.label;if(n.local)f.setAttribute("sandbox","");f.src=n.local?localPreviewURL(n):n.url;s.append(f,note("If your browser does not support embedded PDFs, use the original file."));return}
- if(n.format==="Video"||n.format==="Audio"){const media=el(n.format==="Video"?"video":"audio",null,"preview media-player");media.controls=true;media.preload="metadata";media.src=localPreviewURL(n);s.append(media,note("Playback depends on your browser's supported codecs. No remote player or service is used."));return}
- if(n.format==="Image"){const v=el("div",null,"preview image-view"),im=el("img");im.src=n.local?localPreviewURL(n):n.url;im.alt=n.label;const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);if(n.local&&ollamaEnabled()&&["image/png","image/jpeg","image/webp"].includes(n.mime))renderVision(s,n,file);return}
+ if(!viewer){s.append(note("No supported built-in preview. Open the original file."));return}
+ if(viewer.kind==="pdf"){const f=el("iframe",null,"preview pdf");f.title=n.label;if(n.local)f.setAttribute("sandbox","");f.src=n.local?localPreviewURL(n):n.url;s.append(f,note("If your browser does not support embedded PDFs, use the original file."));return}
+ if(viewer.kind==="video"||viewer.kind==="audio"){const media=mediaElement(n,viewer,localPreviewURL(n));s.append(media,note("Playback depends on your browser's supported codecs. No remote player or service is used."));return}
+ if(viewer.kind==="image"){const v=el("div",null,"preview image-view"),im=mediaElement(n,viewer,n.local?localPreviewURL(n):n.url);const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);if(n.local&&ollamaEnabled()&&["image/png","image/jpeg","image/webp"].includes(n.mime))renderVision(s,n,file);return}
  const preview=el("div","Loading preview…","preview");s.append(preview);const epoch=renderEpoch;
  try{const res=n.local?{text:await file.slice(0,MAX_PREVIEW).text(),truncated:file.size>MAX_PREVIEW}:await readBounded(n.url);if(epoch!==renderEpoch||!preview.isConnected)return;preview.replaceChildren();
-  if(n.format==="Dataset"){const rows=csvRows(res.text),wrap=el("div",null,"table-wrap"),table=el("table",null,"data-table");for(let i=0;i<rows.length;i++){const tr=el("tr");for(const value of rows[i].slice(0,80))tr.append(el(i===0?"th":"td",value));table.append(tr)}wrap.append(table);preview.append(wrap,note("Preview up to 200 data rows and 80 columns. Download the original for the complete dataset."))}
+  if(viewer.kind==="table"){const rows=csvRows(res.text),wrap=el("div",null,"table-wrap"),table=el("table",null,"data-table");for(let i=0;i<rows.length;i++){const tr=el("tr");for(const value of rows[i].slice(0,80))tr.append(el(i===0?"th":"td",value));table.append(tr)}wrap.append(table);preview.append(wrap,note("Preview up to 200 data rows and 80 columns. Download the original for the complete dataset."))}
   else{preview.append(el("pre",res.text,"text-preview"));if(n.format==="Markdown"||n.local)preview.prepend(note("Inert source preview; embedded scripts, markup and remote images are not executed."))}
   if(res.truncated)preview.append(note("Preview limited to 1 MiB. Open the original for all content."));
  }catch{if(preview.isConnected)preview.textContent="Preview unavailable. Open the original file."}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {localCollection,fileFormat,previewBlob,hasLocalState,isLocalId} from "../site/resources.mjs";
+import {localCollection,fileFormat,previewBlob,hasLocalState,isLocalId,resourceViewer,publishedFormat} from "../site/resources.mjs";
 import {makeGraph,drillMembers,relationGroup} from "../site/graph.mjs";
 import {normalizeResearch,saveCanvas,putRelation} from "../site/research.mjs";
 const collection="12345678-1234-4234-8234-123456789abc";
@@ -34,4 +34,13 @@ test("local IDs and private file metadata cannot enter persisted research refere
  assert.equal(normalizeResearch({pins:[id],canvases:[{name:"private",state}],relations:[{id:"proposal-test",from:id,to:"work:urrt",predicate:"Research question",reason:"Private"}]}).pins.length,0);
  assert.equal(normalizeResearch({canvases:[{name:"private",state}]}).canvases.length,0);
  assert.throws(()=>putRelation(normalizeResearch({}),{id:"proposal-test",from:id,to:"work:urrt",predicate:"Research question",reason:"Private"}));
+});
+
+test("shared viewer policy admits only supported resource identities and inert formats",()=>{
+ const batch=localCollection([file("x.png"),file("x.mp4"),file("x.svg"),file("x.docx")],{collection});
+ const [,image,video,svg,doc]=batch.nodes;
+ assert.equal(resourceViewer(image).kind,"image");assert.ok(resourceViewer(image).quick);assert.equal(resourceViewer(video).kind,"video");assert.equal(resourceViewer(svg).kind,"text");assert.equal(resourceViewer(svg).quick,false);assert.equal(resourceViewer(doc),null);
+ assert.equal(resourceViewer({...svg,mime:"image/svg+xml"}),null);assert.equal(resourceViewer({...image,format:"Video"}),null);
+ const pub={type:"material",format:"Image",record:{id:"example"},item:{file:"x.png"},url:"publications/example/x.png"};
+ assert.equal(resourceViewer(pub).source,"published");assert.equal(resourceViewer({...pub,url:"https://example.com/x.png"}),null);assert.equal(resourceViewer({...pub,visibility:"session-private"}),null);assert.equal(publishedFormat("x.svg").mime,null);assert.equal(resourceViewer({type:"external",mime:"image/png",url:"https://example.com/x.png"}),null);
 });
