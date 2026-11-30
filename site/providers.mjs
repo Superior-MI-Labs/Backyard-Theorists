@@ -211,8 +211,8 @@ export async function expandProvider(id){
  }
  if(provider==="europepmc"){
   const [src,num]=key.split("/");
-  const v=await request(epmc+"/search?"+new URLSearchParams({query:'EXT_ID:"'+num+'" AND SRC:'+src,format:"json",resultType:"lite",pageSize:"5"}));
-  const match=(v.resultList?.result||[]).find(n=>n.source===src&&String(n.id)===num);if(!match)throw Error("Article unavailable");
+  const v=await request(epmc+"/article/"+key+"?"+new URLSearchParams({format:"json",resultType:"lite"}));
+  const match=(v.resultList?.result||[v]).find(n=>n.source===src&&String(n.id)===num);if(!match)throw Error("Article unavailable for "+key);
   const root=epmcNode(match),nodes=[root],edges=[];
   if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference; Crossref coverage not guaranteed");nodes.push(n);edges.push(link(id,n.id,"DOI cross-reference (Crossref lookup)",root.url))}
   // Europe PMC's references endpoint only exposes matched references for eligible articles.

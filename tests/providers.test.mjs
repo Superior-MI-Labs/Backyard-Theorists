@@ -39,7 +39,9 @@ globalThis.fetch=async (url,options)=>{
  if(u.hostname==="www.ebi.ac.uk"){
   const v={source:"MED",id:"100",title:"Fixture life science",doi:"10.1234/fixture",pubYear:"2025",authorString:"Fixture A."};
   if(u.pathname.endsWith("/references"))return response({hitCount:1,referenceList:{reference:[{source:"MED",id:"101",title:"Referenced paper"}]}});
-  return response({resultList:{result:[v]}});
+  if(u.pathname.endsWith("/article/MED/100"))return response({resultList:{result:[v]}});
+  if(u.pathname.endsWith("/search"))return response({resultList:{result:[v]}});
+  throw Error("Unexpected Europe PMC endpoint");
  }
  if(u.hostname==="openlibrary.org"){
   const v={key:"/works/OL100W",title:"Fixture book",authors:[{author:{key:"/authors/OL101A"}}]};
