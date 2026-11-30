@@ -1,4 +1,5 @@
-import {canIndex,extractContent,contentBudget} from "./content.mjs";
+import {canIndex,extractContent,contentBudget,officeKind} from "./content.mjs";
+import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
@@ -379,7 +380,7 @@ async function readBounded(url){
 function csvRows(text,max=201){const rows=[];let row=[],field="",quoted=false;const push=()=>{row.push(field);field=""};for(let i=0;i<text.length&&rows.length<max;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===","){push()}else if(!quoted&&(c==="\n"||c==="\r")){if(c==="\r"&&text[i+1]==="\n")i++;push();rows.push(row);row=[]}else field+=c}if((field||row.length)&&rows.length<max&&!quoted){push();rows.push(row)}return rows}
 async function renderMaterial(s,n){
  const file=n.local?localHandle(n):null;
- if(n.local){s.append(note("Local preview · session only · never uploaded"),button("Download local original",()=>downloadLocal(n)));if(!file){s.append(note("Select this file again to preview it."));return}if(!n.mime){s.append(note("No safe built-in preview for this file format. Download and open with an appropriate local application."));return}}
+ if(n.local){s.append(note("Local preview · session only · never uploaded"),button("Download local original",()=>downloadLocal(n)));if(!file){s.append(note("Select this file again to preview it."));return}if(!n.mime){s.append(note(officeKind(n)?"Text extraction is available through Index Office text. Original formatting is not rendered.":"No safe built-in preview for this file format. Download and open with an appropriate local application."));return}}
  else s.append(el("p",n.item.rights,"muted"),anchor("Open original / download ↗",n.url,"card"));
  if(n.format==="PDF"){const f=el("iframe",null,"preview pdf");f.title=n.label;if(n.local)f.setAttribute("sandbox","");f.src=n.local?localPreviewURL(n):n.url;s.append(f,note("If your browser does not support embedded PDFs, use the original file."));return}
  if(n.format==="Video"||n.format==="Audio"){const media=el(n.format==="Video"?"video":"audio",null,"preview media-player");media.controls=true;media.preload="metadata";media.src=localPreviewURL(n);s.append(media,note("Playback depends on your browser's supported codecs. No remote player or service is used."));return}
@@ -500,7 +501,7 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));if(canIndex(n)&&!n.contentIndexed)action("Index text content",()=>indexFile(n));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));if(!n.local){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));if(canIndex(n)&&!n.contentIndexed)action(n.format==="PDF"?"Index PDF text":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));if(!n.local){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
  if(ids.length>1){if(!ids.some(isLocalId))action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2&&!ids.some(isLocalId)){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
@@ -535,7 +536,7 @@ function renderDiscovery(){
 function appendIndexAction(parent,n){
  if(!canIndex(n))return;
  if(n.contentIndexed){const sections=graph.graphSections(n.id);parent.append(note(sections.length+" indexed sections · "+n.contentBytes+" input bytes"+(n.contentPages?" · "+n.contentPages+" PDF pages total":"")+(n.contentTruncated?" · partial index":"")),button("Explore document sections",()=>drillResource(n)))}
- else{const b=button(indexBusy.has(n.id)?"Indexing…":n.format==="PDF"?"Index PDF text":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing. "+contentBudget(n)))}
+ else{const b=button(indexBusy.has(n.id)?"Indexing…":n.format==="PDF"?"Index PDF text":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing. "+contentBudget(n)))}
 }
 async function indexFile(n){
  if(!canIndex(n)||indexBusy.has(n.id))return;
@@ -563,6 +564,30 @@ function appendContentSummary(parent,n){
   card.append(button("Connect shared content",()=>{try{graph.linkSharedContent(n.id,target.id);render();$("status").textContent="Session-private association added. Not evidence."}catch(e){$("status").textContent=e.message}}));parent.append(card)}
  if(!matches.documents.length)parent.append(el("p","Index additional local files to discover cross-document candidates.","muted"));
 }
+function loadRemembered(record,file){
+ if(localSets.has(record.id))return;
+ const batch=localCollection([file],{collection:record.id});graph.ingestLocal(batch);localSets.set(batch.collection,batch);
+}
+async function renderRemembered(container){
+ const status=el("p","","muted");container.append(status);
+ const report=async fn=>{try{await fn();if(container.isConnected&&state.view==="local")renderLocal()}catch(e){if(container.isConnected)status.textContent=e.message}};
+ const picker=el("input");picker.type="file";picker.hidden=true;picker.setAttribute("aria-label","Remember local file reference");
+ picker.onchange=()=>{const file=picker.files?.[0];if(file)report(async()=>{const record=await rememberFile(file);loadRemembered(record,file)});picker.value=""};
+ container.append(button("Remember file version",()=>picker.click()),picker);
+ if(supportsHandles())container.append(button("Remember read-only file handle",()=>report(async()=>{const [handle]=await globalThis.showOpenFilePicker({multiple:false});const file=await handle.getFile(),record=await rememberFile(file,handle);loadRemembered(record,file)})));
+ container.append(note("Remembered references store a content fingerprint and opaque identity in this browser, not file bytes or names. Re-select the exact file after reload. Persistent native handles are enabled only on explicitly configured dedicated origins; shared GitHub Pages uses re-selection."));
+ try{
+  const records=await listReferences();if(!container.isConnected)return;
+  for(const [i,record] of records.entries()){
+   const c=el("div",null,"card"),input=el("input");input.type="file";input.hidden=true;input.setAttribute("aria-label","Restore remembered reference "+(i+1));
+   input.onchange=()=>{const file=input.files?.[0];if(file)report(async()=>{await verifyReference(record,file);loadRemembered(record,file)});input.value=""};
+   c.append(el("h3","Remembered reference "+(i+1)),el("small",record.size.toLocaleString()+" bytes · SHA-256 "+record.digest.slice(0,12)+"…"),el("p",localSets.has(record.id)?"Loaded in this session":"Not loaded","muted"));
+   if(!localSets.has(record.id)){c.append(button("Re-select exact file",()=>input.click()),input);if(record.handle)c.append(button("Reopen read-only handle",()=>report(async()=>loadRemembered(record,await reopenHandle(record)))))}
+   c.append(button("Forget reference",()=>report(async()=>{await forgetReference(record.id);if(localSets.has(record.id)){graph.removeLocal(record.id);localSets.delete(record.id);privateHistory.clear()}})));container.append(c)
+  }
+  if(!records.length)container.append(note("No remembered references."));
+ }catch(e){if(container.isConnected)status.textContent="Reference storage unavailable: "+e.message}
+}
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
  s.append(note("Files and relative directory names remain in this browser session. They are not uploaded, indexed remotely or included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
@@ -572,6 +597,7 @@ function renderLocal(){
   input.onchange=()=>{try{const batch=localCollection(input.files,{directory});graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent=batch.nodes.length+" private resource nodes added."}catch(e){$("status").textContent=e.message}finally{input.value=""}};
   s.append(button(directory?"Choose folder":"Choose files",()=>input.click()),input);
  }
+ const remembered=el("div");remembered.append(heading("Remembered file references"));s.append(remembered);renderRemembered(remembered);
  s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
  for(const b of localSets.values()){
   const root=graph.nodes.get(b.root),card=el("div",null,"card");
