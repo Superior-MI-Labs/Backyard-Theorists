@@ -40,6 +40,8 @@ globalThis.fetch=async (url,options)=>{
   const v={source:"MED",id:"100",title:"Fixture life science",doi:"10.1234/fixture",pubYear:"2025",authorString:"Fixture A."};
   if(u.pathname.endsWith("/references"))return response({hitCount:1,referenceList:{reference:[{source:"MED",id:"101",title:"Referenced paper"}]}});
   if(u.pathname.endsWith("/article/MED/100"))return response({resultList:{result:[v]}});
+  if(u.pathname.endsWith("/article/PPR/PPR200"))return response({resultList:{result:[]}});
+  if(u.pathname.endsWith("/search")&&u.searchParams.get("query")==="preprint fixture")return response({resultList:{result:[{source:"PPR",id:"PPR200",title:"Fixture preprint",doi:"10.1234/fixture"}]}});
   if(u.pathname.endsWith("/search"))return response({resultList:{result:[v]}});
   throw Error("Unexpected Europe PMC endpoint");
  }
@@ -119,4 +121,10 @@ test("taxonomy, biomedical literature, and library metadata retain exact identit
  assert.equal(parseExternal("external:openlibrary:works/../x"),null);assert.equal(parseExternal("external:europepmc:MED/undefined"),null);
  const graph=makeGraph({records:{},current:[],sources:{}});for(const batch of [gb,ep,ol,author])graph.ingest(batch);
  assert.equal(graph.nodes.get(e.id).assessment,undefined);assert.ok(graph.path(l.id,author.root));
+});
+
+test("Europe PMC uses exact recent search metadata if detail is unavailable",async()=>{
+ const [n]=await searchProvider("europepmc","preprint fixture");
+ const b=await expandProvider(n.id);assert.equal(b.root,n.id);assert.equal(b.nodes[0].label,"Fixture preprint");assert.ok(b.nodes[0].partialReason.includes("search metadata"));assert.equal(b.truncated,true);
+ await assert.rejects(expandProvider("external:europepmc:PPR/PPR999"),/Article unavailable/);
 });

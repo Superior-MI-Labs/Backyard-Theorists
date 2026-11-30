@@ -211,19 +211,27 @@ export async function expandProvider(id){
  }
  if(provider==="europepmc"){
   const [src,num]=key.split("/");
-  const v=await request(epmc+"/article/"+key+"?"+new URLSearchParams({format:"json",resultType:"lite"}));
-  const match=(v.resultList?.result||[v]).find(n=>n.source===src&&String(n.id)===num);if(!match)throw Error("Article unavailable for "+key);
+  const exact=n=>n?.source===src&&String(n.id)===num;
+  const results=v=>Array.isArray(v?.resultList?.result)?v.resultList.result:Array.isArray(v?.result)?v.result:[v?.result||v];
+  let match=null,searchOnly=false;
+  try{const v=await request(epmc+"/article/"+key+"?"+new URLSearchParams({format:"json",resultType:"lite"}));match=results(v).find(exact)}catch{}
+  if(!match){try{const v=await request(epmc+"/search?"+new URLSearchParams({query:"EXT_ID:"+num+" AND SRC:"+src,format:"json",resultType:"lite",pageSize:"5"}));match=results(v).find(exact)}catch{}}
+  // A recent search response already contains source-identified bibliographic metadata.
+  // Never substitute a different publication when the exact detail request fails.
+  if(!match){for(const [url,c] of cache){if(!url.startsWith(epmc+"/search?")||Date.now()-c.time>=300000)continue;match=results(c.value).find(exact);if(match){searchOnly=true;break}}}
+  if(!match)throw Error("Article unavailable for "+key);
   const root=epmcNode(match),nodes=[root],edges=[];
+  if(searchOnly)root.partialReason="Exact article detail unavailable; displaying matching recent search metadata.";
   if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference; Crossref coverage not guaranteed");nodes.push(n);edges.push(link(id,n.id,"DOI cross-reference (Crossref lookup)",root.url))}
   // Europe PMC's references endpoint only exposes matched references for eligible articles.
-  let partial=false;
+  let partial=searchOnly;
   try{
    const refs=await request(epmc+"/"+key+"/references?"+new URLSearchParams({format:"json",pageSize:String(MAX_NEIGHBORS),page:"1"}));
    for(const v of (refs.referenceList?.reference||[]).slice(0,MAX_NEIGHBORS)){
     if(!epmcKey(v.source+"/"+v.id)||v.source+"/"+v.id===key)continue;const n=epmcNode(v);nodes.push(n);edges.push(link(id,n.id,"Cites (matched reference)",root.url))
    }
-   partial=Number(refs.hitCount||0)>edges.length;
-  }catch(error){partial=true;root.partialReason="Reference lookup unavailable; bibliographic metadata retained."}
+   partial=partial||Number(refs.hitCount||0)>(refs.referenceList?.reference||[]).filter(v=>epmcKey(v.source+"/"+v.id)).length;
+  }catch(error){partial=true;root.partialReason=(root.partialReason?root.partialReason+" ":"")+"Reference lookup unavailable; bibliographic metadata retained."}
   return {root:id,nodes,edges,truncated:partial}
  }
  if(provider==="openlibrary"){

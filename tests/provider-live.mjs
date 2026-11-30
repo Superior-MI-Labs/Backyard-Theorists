@@ -17,7 +17,7 @@ try{
     if(!hits.length)throw Error("No search results");
     const chosen=hits.find(x=>x.label.toLowerCase()===query)||hits[0];
     const expanded=await expandProvider(chosen.id);
-    return {provider,ok:true,identity:chosen.id,label:chosen.label,results:hits.length,nodes:expanded.nodes.length,edges:expanded.edges.length};
+    return {provider,ok:true,identity:chosen.id,label:chosen.label,results:hits.length,nodes:expanded.nodes.length,edges:expanded.edges.length,partial:!!expanded.truncated,reason:expanded.nodes.find(n=>n.id===expanded.root)?.partialReason||null};
    }catch(e){return {provider,ok:false,error:String(e)}}
   }));
  });
