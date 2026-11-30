@@ -31,3 +31,11 @@ test("private relationships migrate, validate, edit and export without promotion
  assert.equal(privateRelation({...proposal,to:proposal.from}),null);assert.equal(privateRelation({...proposal,predicate:"Proven fact"}),null);
  assert.throws(()=>putRelation(local,{...proposal,reason:" "}));
 });
+
+test("drilldown snapshots survive saved canvas export without recursive state",()=>{
+ const frame={label:"Parent",state:{visible:["work:urrt"],positions:[["work:urrt",{x:5,y:8}]],camera:[0,0,500,400],drillStack:[{label:"nested",state:{}}]}};
+ const s=canvasState({scope:{root:"external:wikidata:Q1",group:null},drillStack:[frame]});
+ assert.equal(s.scope.root,"external:wikidata:Q1");assert.deepEqual(s.drillStack[0].state.positions,frame.state.positions);assert.equal(s.drillStack[0].state.drillStack.length,0);
+ assert.deepEqual(missingExternal(s,()=>false),["external:wikidata:Q1"]);
+ assert.equal(canvasState({drillStack:Array(20).fill(frame)}).drillStack.length,8);
+});

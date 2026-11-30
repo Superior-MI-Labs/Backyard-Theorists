@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makeGraph,layout,groupedLayout,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
+import {makeGraph,layout,groupedLayout,relationGroup,drillMembers,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const g=makeGraph(data);
 test("projection preserves canonical records and stable public endpoint identities",()=>{
@@ -111,4 +111,16 @@ test("private proposal overlay resolves missing endpoints and is separate from e
  isolated.setPrivateRelations([]);assert.equal(isolated.edges.has(e.id),false);assert.equal(JSON.stringify(data),before);
  const ids=[from,"urrt-archive-02",to],positions=groupedLayout(ids,isolated);
  assert.equal(positions.size,ids.length);assert.equal(new Set([...positions.values()].map(v=>v.x+","+v.y)).size,ids.length);
+});
+
+test("drilldown projects a bounded typed neighborhood without changing the catalog",()=>{
+ const before=JSON.stringify(data),root=workId("urrt"),links=g.neighbors(root);
+ const scope={root,group:relationGroup(links.find(x=>x.edge.type==="contains").edge)};
+ const ids=drillMembers(g,scope);
+ assert.ok(ids.includes(root));assert.equal(ids.length,7);
+ assert.ok(ids.slice(1).every(id=>g.nodes.get(id).type==="version"));
+ assert.equal(drillMembers(g,scope,{historical:false}).length,2);
+ assert.equal(drillMembers(g,scope,{limit:2}).length,2);
+ assert.deepEqual(drillMembers(g,{root:"not-found",group:null}),[]);
+ assert.equal(JSON.stringify(data),before);
 });

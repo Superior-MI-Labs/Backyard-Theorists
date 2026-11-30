@@ -68,6 +68,13 @@ try{
  await page.getByRole("button",{name:"Home",exact:true}).click();
  await page.locator('[data-node="work:urrt"]').locator("circle").nth(1).click();
  assert.ok((await page.locator("#details").innerText()).includes("Universal Resonance"));
+ const parentCam=await root.getAttribute("viewBox"),parentNodePos=await page.locator('[data-node="work:urrt"]').getAttribute("transform");
+ await page.getByRole("button",{name:"Drill into neighborhood",exact:true}).click();
+ await page.getByRole("button",{name:"Return to parent canvas",exact:true}).waitFor();
+ assert.equal(await canvas.getAttribute("data-focus"),"work:urrt");
+ await page.getByRole("button",{name:"Return to parent canvas",exact:true}).click();
+ assert.equal(await root.getAttribute("viewBox"),parentCam);
+ assert.equal(await page.locator('[data-node="work:urrt"]').getAttribute("transform"),parentNodePos);
  await page.getByRole("button",{name:"Open details",exact:true}).click();
  await page.locator("#content h1").waitFor();
  assert.ok((await page.locator("#content").innerText()).includes("Version history"));

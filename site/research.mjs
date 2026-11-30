@@ -12,7 +12,11 @@ export function safeSourceUrl(v){
  if(typeof v!=="string"||v.length>1800)return "";
  try{const u=new URL(v);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:""}catch{return ""}
 }
-export function canvasState(v={}){
+export function drillScope(v){
+ if(!v||!id(v.root)||!(v.group===null||typeof v.group==="string"&&v.group.length<=500))return null;
+ return {root:v.root,group:v.group};
+}
+export function canvasState(v={},includeDrill=true){
  if(!v||typeof v!=="object")v={};
  const positions=Array.isArray(v.positions)?v.positions.filter(p=>Array.isArray(p)&&id(p[0])&&finite(p[1]?.x)&&finite(p[1]?.y)).slice(0,LIMIT).map(([k,p])=>[k,{x:p.x,y:p.y}]):[];
  const camera=Array.isArray(v.camera)&&v.camera.length===4&&v.camera.every(finite)&&v.camera[2]>0&&v.camera[3]>0?v.camera.slice():null;
@@ -20,10 +24,13 @@ export function canvasState(v={}){
  visible:ids(v.visible),expanded:ids(v.expanded),preview:id(v.preview)?v.preview:null,trail:ids(v.trail),positions,
  multi:ids(v.multi),hidden:ids(v.hidden),hiddenEdges:Array.isArray(v.hiddenEdges)?[...new Set(v.hiddenEdges.filter(x=>typeof x==="string"&&x.length<=4000))].slice(0,2000):[],spotlight:v.spotlight===true,query:string(v.query,120),category:string(v.category,80),
  collection:choice(v.collection,["","submission","foundation","external"],""),type:string(v.type,40),
- origin:choice(v.origin,["","explicit","structural","discovered","external","private"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera};
+ origin:choice(v.origin,["","explicit","structural","discovered","external","private"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera,scope:drillScope(v.scope),
+ drillStack:includeDrill&&Array.isArray(v.drillStack)?v.drillStack.slice(-8).filter(x=>x&&x.state&&typeof x.state==="object").map(x=>({label:string(x.label,180),state:canvasState(x.state,false)})):[]};
 }
 export function missingExternal(canvas,has){
- const c=canvasState(canvas);return [...new Set([c.focus,c.selected,c.preview,...c.visible,...c.expanded,...c.trail,...c.positions.map(p=>p[0])].filter(v=>parseExternal(v)&&!has(v)))].slice(0,LIMIT);
+ const c=canvasState(canvas);
+ const all=[c,...c.drillStack.map(f=>f.state)];
+ return [...new Set(all.flatMap(s=>[s.focus,s.selected,s.preview,s.scope?.root,...s.visible,...s.expanded,...s.trail,...s.positions.map(p=>p[0])]).filter(v=>parseExternal(v)&&!has(v)))].slice(0,LIMIT);
 }
 export function citationRecord(v){
  if(!v||!id(v.id)||!string(v.title,180))return null;
