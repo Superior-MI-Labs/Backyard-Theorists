@@ -98,7 +98,16 @@ try{
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();
- await page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]').locator("circle").nth(1).click();
+ const imageNode=page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]'),overlay=page.getByRole("region",{name:"Graph media preview"});
+ const canvas=page.locator("#content"),beforeHover=await canvas.getAttribute("data-preview");
+ await imageNode.locator("circle").nth(1).hover();await overlay.waitFor();assert.ok((await overlay.locator("img").getAttribute("src")).startsWith("blob:"));
+ assert.equal(await canvas.getAttribute("data-preview"),beforeHover);assert.equal(await overlay.count(),1);
+ await page.keyboard.press("Escape");await overlay.waitFor({state:"detached"});
+ await imageNode.focus();await page.keyboard.press("p");await overlay.waitFor();assert.equal(await page.evaluate(()=>document.activeElement.textContent),"Expand graph preview");
+ await page.keyboard.press("Escape");await overlay.waitFor({state:"detached"});assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")),"Private file: PRIVATE_IMAGE.png");
+ await page.keyboard.press("p");await overlay.getByRole("button",{name:"Expand graph preview"}).click();
+ await page.getByLabel("Image zoom",{exact:true}).waitFor();await page.getByRole("button",{name:"Previous exploration",exact:true}).click();await imageNode.waitFor();
+ await imageNode.locator("circle").nth(1).click();
  const quick=page.locator(".resource-quick-preview");await quick.getByRole("button",{name:"Quick preview",exact:true}).click();
  const quickImage=quick.locator("img");await quickImage.waitFor();assert.ok((await quickImage.getAttribute("src")).startsWith("blob:"));
  await quick.getByRole("button",{name:"Close quick preview",exact:true}).click();assert.equal(await quickImage.count(),0);

@@ -47,9 +47,8 @@ let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",re
 const localSets=new Map(),previewURLs=new Set(),indexBusy=new Set(),privateHistory=new Map();
 let privateHistoryId=0;
 let visionController=null;
-let quickPreviewURL=null;
-function releaseQuickPreview(){if(quickPreviewURL){URL.revokeObjectURL(quickPreviewURL);quickPreviewURL=null}}
-function releasePreviews(){releaseQuickPreview();visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
+let releaseQuickPreview=()=>{},disposeGraphPreview=()=>{};
+function releasePreviews(){disposeGraphPreview();releaseQuickPreview();visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
 function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -338,6 +337,7 @@ function applyLayout(mode){
 let graphToolsOpen=false;
 function focusGraphNode(id){const root=$("content").querySelector('svg[aria-label="Interactive knowledge graph"]');if(!root)return;const node=[...root.querySelectorAll(".graph-node")].find(g=>g.dataset.node===id);(node||root).focus({preventScroll:true})}
 function renderGraph(){
+ disposeGraphPreview();
  const content=$("content");content.className="graph-view";content.replaceChildren();
  const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin).filter(e=>!state.hiddenEdges.includes(e.id)),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
  state.positions=[...positions];rootStatus(view);
@@ -351,7 +351,8 @@ function renderGraph(){
  const overview=svg("svg",{class:"minimap",viewBox:fitted.join(" "),role:"img","aria-label":"Graph overview; click to center"});
  for(const p of positions.values())overview.append(svg("circle",{cx:p.x,cy:p.y,r:12,fill:"#93b2ff",opacity:".65"}));
  const viewport=svg("rect",{fill:"#66cef9","fill-opacity":".09",stroke:"#66cef9","stroke-width":5});overview.append(viewport);
- const apply=()=>{root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400);["x","y","width","height"].forEach((k,i)=>viewport.setAttribute(k,cam[i]))};
+ const graphPreview=createGraphPreview(wrap,root);disposeGraphPreview=graphPreview.dispose;
+ const apply=()=>{graphPreview.close();root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400);["x","y","width","height"].forEach((k,i)=>viewport.setAttribute(k,cam[i]))};
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
@@ -388,6 +389,7 @@ function renderGraph(){
  for(const id of ids){
   const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:id===entryNode?0:-1,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
   g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
+  graphPreview.bind(g,n);
   g.onclick=ev=>clickNode(id,ev);g.onfocus=()=>{for(const v of layer.querySelectorAll(".graph-node"))v.setAttribute("tabindex",v===g?"0":"-1")};layer.append(g)
  }
  // Keyboard operations share mouse navigation and camera paths.
@@ -402,12 +404,13 @@ function renderGraph(){
   if(lower==="f"){take();if(ev.shiftKey)frame(id);else fit.click();return}
   if(key==="+"||key==="="||key==="-"||key==="−"){take();zoom(key==="+"||key==="="? .8:1.25);return}
   if(key==="Home"&&!ev.shiftKey){take();reset();focusGraphNode(state.selected);return}
-  if(key==="Escape"){take();clearPreview();focusGraphNode(state.selected);return}
+  if(key==="Escape"){take();if(graphPreview.isOpen()){graphPreview.close(true);return}clearPreview();focusGraphNode(state.selected);return}
   if(edge)return;
   if((key==="ContextMenu"||(ev.shiftKey&&key==="F10"))&&node){take();const p=node.getBoundingClientRect();openMenu(id,null,p.x,p.y);return}
   if(ev.shiftKey||!id)return;
   if(key==="Enter"){take();choose(id)}
   else if(key===" "){take();navigateResource("expand",id);focusGraphNode(id)}
+  else if(lower==="p"&&graphPreview.canOpen(id)){take();graphPreview.openById(id)}
   else if(lower==="i"){take();navigateResource("inspect",id);const h=$("content").querySelector("h1");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
  });
  let drag=null;
@@ -428,7 +431,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrow keys, Shift+arrows to pan, F to fit";
+ content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrows, Shift+arrows to pan, P for media preview, F to fit";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -466,16 +469,75 @@ function mediaElement(n,viewer,url,quick=false){
  if(viewer.kind==="image"){const im=el("img");im.src=url;im.alt=n.label;if(quick)im.loading="lazy";return im}
  const media=el(viewer.kind,null,"preview media-player");media.controls=true;media.preload=quick?"none":"metadata";media.src=url;return media;
 }
+// Both quick presentation surfaces use the same media construction and release path.
+function mountQuickMedia(parent,n,viewer){
+ let url=null,media=null,active=true;
+ try{
+  const file=n.local?localHandle(n):null;if(n.local&&!file)throw Error("File unavailable");
+  url=n.local?URL.createObjectURL(previewBlob(file,n)):n.url;
+  media=mediaElement(n,viewer,url,true);parent.append(media);
+ }catch{if(n.local&&url)URL.revokeObjectURL(url);url=null;parent.append(note("Preview unavailable. Open the resource details."))}
+ return ()=>{if(!active)return;active=false;if(media){if(viewer.kind!=="image"){media.pause();media.removeAttribute("src");media.load()}else media.removeAttribute("src");media.remove()}if(n.local&&url)URL.revokeObjectURL(url)}
+}
+function openPreviewDetails(id){
+ if(!navigateResource("inspect",id))return;
+ const h=$("content").querySelector("h1");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
+}
+function createGraphPreview(wrap,root){
+ const lifetime=new AbortController(),signal=lifetime.signal,eligible=new Map();
+ let panel=null,anchor=null,resourceId=null,showTimer=null,hideTimer=null,engaged=false,release=()=>{};
+ function cancelShow(){clearTimeout(showTimer);showTimer=null}
+ function cancelHide(){clearTimeout(hideTimer);hideTimer=null}
+ function close(restore=false){
+  cancelShow();cancelHide();const target=anchor;release();release=()=>{};
+  panel?.remove();panel=null;anchor=null;resourceId=null;engaged=false;
+  if(restore&&target?.isConnected)target.focus({preventScroll:true});
+ }
+ function scheduleClose(){cancelHide();if(!engaged)hideTimer=setTimeout(()=>close(),240)}
+ function place(){
+  if(!panel||!anchor)return;
+  const w=wrap.getBoundingClientRect(),a=anchor.getBoundingClientRect(),p=panel.getBoundingClientRect(),gap=10;
+  const right=a.right-w.left+gap,left=a.left-w.left-p.width-gap;
+  let x=right+p.width<=w.width-4?right:left>=4?left:Math.max(4,Math.min(right,w.width-p.width-4));
+  let y=a.top-w.top;
+  if(right+p.width>w.width-4&&left<4){const below=a.bottom-w.top+gap,above=a.top-w.top-p.height-gap;y=below+p.height<=w.height-4?below:above>=4?above:y}
+  panel.style.left=Math.max(4,Math.min(x,w.width-p.width-4))+"px";
+  panel.style.top=Math.max(4,Math.min(y,w.height-p.height-4))+"px";
+ }
+ function open(g,n,keyboard=false){
+  const viewer=resourceViewer(n);if(signal.aborted||!g.isConnected||graph.nodes.get(n.id)!==n||!viewer?.quick||!can(n,"preview"))return;
+  if(panel&&resourceId===n.id){cancelHide();if(keyboard){engaged=true;panel.querySelector("button")?.focus({preventScroll:true})}return}
+  close();anchor=g;resourceId=n.id;engaged=keyboard;
+  panel=el("section",null,"graph-media-preview");panel.setAttribute("role","region");panel.setAttribute("aria-label","Graph media preview");
+  const title=el("div",null,"graph-media-heading"),label=el("strong",n.label),dismiss=button("Close",()=>close(true));dismiss.setAttribute("aria-label","Close graph preview");
+  title.append(label,dismiss);const media=el("div",null,"graph-media-body"),expand=button("Expand graph preview",()=>openPreviewDetails(n.id));
+  panel.append(title,media,expand);wrap.append(panel);
+  release=mountQuickMedia(media,n,viewer);
+  panel.addEventListener("pointerenter",cancelHide,{signal});
+  panel.addEventListener("pointerleave",scheduleClose,{signal});
+  panel.addEventListener("pointerdown",()=>{engaged=true;cancelHide()},{signal});
+  panel.addEventListener("focusin",()=>{engaged=true;cancelHide()},{signal});
+  panel.addEventListener("keydown",ev=>{if(ev.key==="Escape"){ev.preventDefault();ev.stopPropagation();close(true)}},{signal});
+  panel.addEventListener("load",place,{capture:true,signal});panel.addEventListener("loadedmetadata",place,{capture:true,signal});
+  place();if(keyboard)expand.focus({preventScroll:true});
+ }
+ function bind(g,n){
+  if(!resourceViewer(n)?.quick||!can(n,"preview"))return;
+  eligible.set(n.id,{g,n});g.setAttribute("aria-keyshortcuts","P");
+  g.addEventListener("pointerenter",ev=>{if(ev.pointerType!=="mouse"||engaged||ev.buttons)return;cancelShow();cancelHide();showTimer=setTimeout(()=>{if(g.matches(":hover"))open(g,n)},420)},{signal});
+  g.addEventListener("pointerleave",()=>{cancelShow();if(anchor===g)scheduleClose()},{signal});
+ }
+ document.addEventListener("pointerdown",ev=>{if(panel&&!panel.contains(ev.target)){close()}else if(!panel)cancelShow()},{signal,capture:true});
+ document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&panel&&!ev.defaultPrevented){ev.preventDefault();ev.stopPropagation();close(panel.contains(document.activeElement))}},{signal,capture:true});
+ return {bind,close,isOpen:()=>!!panel,canOpen:id=>eligible.has(id),openById:id=>{const entry=eligible.get(id);if(entry)open(entry.g,entry.n,true)},dispose:()=>{close();lifetime.abort();eligible.clear()}};
+}
 function appendQuickPreview(parent,n){
  const viewer=resourceViewer(n);if(!viewer?.quick||!can(n,"preview"))return;
  const panel=el("div",null,"resource-quick-preview"),show=button("Quick preview",()=>toggle(true)),body=el("div");body.hidden=true;show.setAttribute("aria-expanded","false");
  function toggle(open){
   releaseQuickPreview();body.replaceChildren();body.hidden=!open;show.setAttribute("aria-expanded",String(open));show.textContent=open?"Close quick preview":"Quick preview";
   if(!open)return;
-  try{const file=n.local?localHandle(n):null;if(n.local&&!file)throw Error("File unavailable");
-   const url=n.local?(quickPreviewURL=URL.createObjectURL(previewBlob(file,n))):n.url;
-   body.append(mediaElement(n,viewer,url,true),button("Expand preview",()=>navigateResource("inspect",n.id)));
-  }catch{body.append(note("Preview unavailable. Open the resource details."))}
+  releaseQuickPreview=mountQuickMedia(body,n,viewer);body.append(button("Expand preview",()=>openPreviewDetails(n.id)));
  }
  show.onclick=()=>toggle(body.hidden);panel.append(show,body);parent.append(panel);
  if(viewer.source==="published"&&viewer.kind==="image")toggle(true);
