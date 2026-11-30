@@ -5,7 +5,7 @@ import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch} from "../site/research.mjs";
-import {investigate,deterministicModel,ollamaEnabled,ollamaModel} from "../site/investigation.mjs";
+import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
 function fixture(){
@@ -77,4 +77,20 @@ test("relationship drafts require inspected endpoints and evidence and do not mu
  assert.equal(restored.relations[0].evidence[0].id,a);assert.match(restored.relations[0].attribution,/AI proposal/);
  const rejected=await investigate({graph:g,goal:"Compare versions",model:{label:"Fixture",next:async()=>proposal}});
  assert.match(rejected.status,/Stopped/);assert.equal(rejected.proposals.length,0);
+});
+
+test("operating presets restrict actual tools and step budgets",async()=>{
+ const {g}=fixture();let calls=0;
+ const r=await investigate({graph:g,goal:"Public question",mode:"assistant",providers:["wikidata"],discoveryTransport:{search:async()=>{calls++;return []}},model:{label:"Fixture",next:async({tools,instruction})=>{
+  assert.ok(instruction.includes("focused"));
+  assert.ok(!tools.some(t=>["nexus_discover","nexus_propose_relationship"].includes(t.function.name)));
+  return {name:"nexus_discover",args:{provider:"wikidata",query:"fixture"}}
+ }}});
+ assert.match(r.status,/not authorized/);assert.equal(calls,0);
+ const review=await investigate({graph:g,goal:"Public question",mode:"reviewer",model:{label:"Fixture",next:async()=>({name:"nexus_propose_relationship",args:{}})}});
+ assert.match(review.status,/not authorized/);
+ const capped=await investigate({graph:g,goal:"Public question",mode:"assistant",model:{label:"Fixture",next:async()=>({name:"nexus_search",args:{query:"coherence"}})}});
+ assert.equal(capped.trace.length,6);assert.equal(capped.status,"Step budget reached");
+ await assert.rejects(investigate({graph:g,goal:"Public question",mode:"unrecognized",model:deterministicModel()}),/Unknown/);
+ assert.throws(()=>hostedModel("groq","fixture"),/local Nexus/);
 });

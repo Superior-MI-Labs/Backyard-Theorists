@@ -24,3 +24,6 @@ Canonical records: knowledge/publications/<version-id>/record.json. Approved ass
 
 ## Private connectors (local prototype)
 See [local connector setup](docs/CONNECTORS.md) and [AI investigation direction](docs/AI_INVESTIGATIONS.md). Account metadata import is restricted to a loopback-hosted Nexus instance; public Pages does not request OAuth credentials.
+
+## Optional hosted inference (local only)
+Build the site as above. Configure an exact tool-capable model ID in `NEXUS_GROQ_MODEL` or `NEXUS_OPENROUTER_MODEL`, and its matching `GROQ_API_KEY` or `OPENROUTER_API_KEY` in the local process environment (never commit credentials). Run `python3 runtime/gateway.py --port 8000` and open http://127.0.0.1:8000/#investigate. Select the matching hosted provider and exact configured model. Public question and graph results are sent to the chosen provider only after confirmation; pricing, quota and data retention depend on the provider/model. The process caps inference at 48 requests; use provider-side spend limits as well. No hosted inference on GitHub Pages. Local Ollama reasoning/embeddings/vision remain available on a trusted loopback instance with cloud disabled.
