@@ -160,3 +160,15 @@ test("follow-up lineage preserves accepted findings and survives export/import",
  const restored=decodeResearch(JSON.stringify({format:"nexus-research-v4",...next}));assert.deepEqual(restored.findings,next.findings);
  const removed=normalizeResearch({...next,findings:[child]});assert.equal(removed.findings[0].parentId,parent.id);
 });
+
+test("public inspection exposes bounded already retrieved repository text, not arbitrary preview data",()=>{
+ const {g,b}=fixture(),rev="a".repeat(40),id="external:github:file/fixture/repository/"+rev+"/notes.md";
+ const n={id,key:"file/fixture/repository/"+rev+"/notes.md",type:"external",external:true,provider:"github",resourceKind:"file",revision:rev,label:"notes.md",url:"https://github.com/fixture/repository/blob/"+rev+"/notes.md",description:"Fixture"};
+ g.ingest({nodes:[n],edges:[]});
+ const c=createCommands(g);assert.equal(c.execute("nexus_inspect",{id}).node.excerpt,undefined);
+ g.ingest({root:id,nodes:[{...n,properties:[],previewText:"<script>fixture</script>"+("x".repeat(3000)),previewPartial:false}],edges:[]});
+ const ex=c.execute("nexus_inspect",{id}).node.excerpt;assert.equal(ex.text.length,2048);assert.ok(ex.text.startsWith("<script>"));assert.equal(ex.revision,rev);assert.ok(ex.partial);assert.ok(ex.locator.includes(rev));
+ assert.equal(c.execute("nexus_compare",{left:id,right:"urrt-archive-01"}).left.excerpt.text,ex.text);
+ g.nodes.get(id).revision="b".repeat(40);assert.equal(c.execute("nexus_inspect",{id}).node.excerpt,undefined);
+ assert.throws(()=>c.execute("nexus_inspect",{id:b.root}));assert.equal(c.execute("nexus_search",{query:"notes.md"}).items.some(n=>n.excerpt),false);
+});
