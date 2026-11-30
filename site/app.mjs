@@ -2,13 +2,13 @@ import {derivedKind,readDerived} from "./derived-content.mjs";
 import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
-import {can} from "./capabilities.mjs";
+import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
 import {publicNode,privateScope} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,focusAvailable} from "./investigation.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -151,6 +151,17 @@ function collapse(id){
 }
 function selectEdge(id){if(!graph.edges.has(id))return;lastNodeClick=null;revealInspector();change({edge:id,selected:null},{replace:true,partial:true})}
 function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab:id,selected:id,edge:null})}
+function navigateResource(kind,id){
+ const n=graph.nodes.get(id);if(!canNavigate(n,kind))return false;
+ switch(kind){
+  case "focus":navigate(id);break;
+  case "expand":navigate(id,{expand:true});break;
+  case "inspect":openDetail(id);break;
+  case "drilldown":drillResource(n);break;
+  default:return false;
+ }
+ return true;
+}
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
  const expanded=graph.neighborhood(ids.slice(0,Math.min(ids.length,30)),{depth:1,historical:state.historical,origin:state.origin});
@@ -269,9 +280,9 @@ function renderDetails(){
   if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
  }
- const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button("Open details",()=>openDetail(n.id)));if(!n.local)actions.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)));
+ const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigateResource("focus",n.id)),button("Expand",()=>navigateResource("expand",n.id)),button("Open details",()=>navigateResource("inspect",n.id)));if(!n.local)actions.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- if(publicNode(n)&&can(n,"investigate")){const b=button("Investigate this resource",()=>startContextInvestigation(n.id));b.disabled=!!investigation.controller;actions.append(b)}if(can(n,"discover"))actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>drillResource(n)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(can(n,"collect-citation"))actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ if(publicNode(n)&&can(n,"investigate")){const b=button("Investigate this resource",()=>startContextInvestigation(n.id));b.disabled=!!investigation.controller;actions.append(b)}if(can(n,"discover"))actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>navigateResource("drilldown",n.id)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(can(n,"collect-citation"))actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
@@ -538,7 +549,7 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(can(n,"retrieve"))action(n.resourceKind==="file"?"Retrieve file preview":"Retrieve provider relationships",()=>retrieve(id));if(can(n,"open-source"))action("Open original source",()=>{const url=n.external?providerSource(n):n.source?.url;if(url)window.open(url,"_blank","noopener,noreferrer")});if(canIndex(n)&&!n.contentIndexed)action(n.format==="PDF"?"Index PDF text":officeKind(n)==="xlsx"?"Index workbook cells":transcriptKind(n)?"Index caption cues":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));action("Inspect details",()=>openDetail(id));if(can(n,"collect-citation"))action("Collect citation",()=>collectCitation(n));if(can(n,"discover")){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>navigateResource("drilldown",id));action("Focus on node",()=>navigateResource("focus",id));action("Expand relationships",()=>navigateResource("expand",id));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(can(n,"retrieve"))action(n.resourceKind==="file"?"Retrieve file preview":"Retrieve provider relationships",()=>retrieve(id));if(can(n,"open-source"))action("Open original source",()=>{const url=n.external?providerSource(n):n.source?.url;if(url)window.open(url,"_blank","noopener,noreferrer")});if(canIndex(n)&&!n.contentIndexed)action(n.format==="PDF"?"Index PDF text":officeKind(n)==="xlsx"?"Index workbook cells":transcriptKind(n)?"Index caption cues":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));action("Inspect details",()=>navigateResource("inspect",id));if(can(n,"collect-citation"))action("Collect citation",()=>collectCitation(n));if(can(n,"discover")){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
  if(ids.length>1){if(!ids.some(isLocalId))action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2&&!ids.some(isLocalId)){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
@@ -785,12 +796,12 @@ function renderInvestigation(){
  for(const id of [...new Set(ids)].slice(0,20)){const n=graph.nodes.get(id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(id)))}
  const details=el("details");details.append(el("summary","Structured result"),el("pre",JSON.stringify(e.result,null,2),"text-preview"));card.append(details);s.append(card)}
  const result=investigation.result;
- if(result?.actions?.length){s.append(heading("Suggested navigation"),note("These suggestions are not executed automatically. Review the reason, then choose whether to focus the graph."));
+ if(result?.actions?.length){s.append(heading("Suggested navigation"),note("These suggestions are not executed automatically. Review the operation and reason before navigating."));
   for(const a of result.actions){const card=el("div",null,"card");
    card.append(el("h3",a.target.label),el("small",a.id),el("p",a.reason),el("small",[a.target.revision,a.target.source?.locator||a.target.source?.url||a.target.url].filter(Boolean).join(" · ")));
-   const focus=button("Approve graph focus",()=>{if(!focusAvailable(graph,a)){focus.disabled=true;card.append(note("Resource changed or is no longer available. Run a new investigation."));return}navigate(a.id)});
-   focus.disabled=!focusAvailable(graph,a);if(focus.disabled)card.append(note("Resource changed or is no longer available."));
-   card.append(focus);s.append(card)
+   const approve=button(NAVIGATION[a.kind]||"Unavailable operation",()=>{if(!navigationAvailable(graph,a)){approve.disabled=true;card.append(note("Resource changed or is no longer available. Run a new investigation."));return}navigateResource(a.kind,a.id)});
+   approve.disabled=!navigationAvailable(graph,a);if(approve.disabled)card.append(note("Resource changed or is no longer available."));
+   card.append(approve);s.append(card)
   }
  }
  if(result?.proposals?.length){s.append(heading("Relationship drafts"),note("These are model-generated candidates, not verified evidence. Review each reason and its cited resources before accepting."));
