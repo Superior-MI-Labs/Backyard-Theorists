@@ -23,3 +23,6 @@
 .scope-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;color:var(--accent);font-size:12px}.scope-bar span{max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .media-player{display:block;width:100%;max-height:70vh;background:#0b0e18} .media-player:is(audio){min-height:54px}.sheet>button{margin:4px 5px 4px 0}
+
+/* Task-oriented guidance lives outside the graph; never obscures nodes or changes their coordinates. */
+.graph-guide{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}.guide-copy{min-width:0;flex:1}.guide-copy h2{margin:0 0 4px;font-size:15px}.guide-copy p{margin:0;font-size:12px;color:var(--muted)}.guide-actions{display:flex;flex-wrap:wrap;gap:6px;max-width:52%}.guide-actions button{font-size:12px;padding:6px 9px}.guide-actions button:first-child{border-color:var(--accent);color:var(--accent)}@media(max-width:1100px){.graph-guide{align-items:flex-start;flex-direction:column;gap:8px}.guide-actions{max-width:100%}}@media(max-height:600px){.graph-guide{padding:7px 10px}.guide-copy p{display:none}}

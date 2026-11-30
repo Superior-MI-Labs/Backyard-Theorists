@@ -168,6 +168,24 @@ function doSearch(){
  change({view:"graph",scope:null,drillStack:[],focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
 }
 function reset(){lastNodeClick=null;const d=initial();change(d)}
+function browseLibrary(type="work"){change({view:"list",type,query:"",category:"",collection:"",lens:"Explorer",isolate:false})}
+function beginPublicInvestigation(){
+ if(!investigation.controller){investigation.parentId=null;investigation.contextId=null;investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set()}
+ change({view:"investigate"})
+}
+function focusSearch(){const q=$("search");q.focus();q.select()}
+function graphGuidance(empty){
+ const panel=el("section",null,"graph-guide");panel.setAttribute("aria-label",empty?"Search recovery":"Start exploring Nexus");
+ const text=el("div",null,"guide-copy"),actions=el("div",null,"guide-actions");
+ if(empty){
+  text.append(el("h2","Nothing visible yet"),el("p","Try different search terms, reset the view, or explore a public information provider. Your current query is not sent to providers automatically."));
+  actions.append(button("Change search",focusSearch),button("Reset view",reset),button("Explore public sources",()=>openDiscovery()));
+ }else{
+  text.append(el("h2","Where do you want to start?"),el("p","Choose a task, or select a node below to see how information connects."));
+  actions.append(button("Find a topic",focusSearch),button("Ask a research question",beginPublicInvestigation),button("Explore my files",()=>change({view:"local"})),button("Browse published work",()=>browseLibrary()));
+ }
+ panel.append(text,actions);return panel
+}
 function pin(id){if(!id||isLocalId(id))return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
 function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",scope:null,drillStack:[],visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null})}
 function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",scope:null,drillStack:[],visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
@@ -197,7 +215,7 @@ function renderChrome(){
  $("back").disabled=step<=0;$("forward").disabled=step>=maxStep;
  const nav=$("nav");nav.replaceChildren();
  for(const [name,type,glyph] of [["Nexus","","network"],["Publications","work","orbit"],["Concepts","topic","brain"],["Claims","claim","claim"],["Authors","author","user"],["Materials","material","file"]]){
-  const b=button("",()=>type?change({view:"list",type,query:"",category:"",collection:"",lens:"Explorer",isolate:false}):reset());
+  const b=button("",()=>type?browseLibrary(type):reset());
   b.append(icon(glyph),document.createTextNode(name));b.setAttribute("aria-pressed",String(type?state.view==="list"&&state.type===type:state.view==="graph"));nav.append(b)
  }
  const foundation=button("",()=>change({view:"list",type:"work",collection:"foundation",query:"",category:"",lens:"Explorer",isolate:false}));foundation.append(icon("network","#54e6cf"),document.createTextNode("Knowledge Foundation"));foundation.setAttribute("aria-pressed",String(state.view==="list"&&state.collection==="foundation"));nav.append(foundation);
@@ -265,7 +283,7 @@ function renderDetails(){
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
   info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){for(const ref of e.evidence||[]){const n=graph.nodes.get(ref.id);if(n)d.append(nodeRow(n,()=>openDetail(ref.id)));else d.append(el("small",ref.id));info(d,"Inspected revision / locator",[ref.revision,ref.locator].filter(Boolean).join(" · "))}d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
- if(!n){d.append(note("Select a node or edge to inspect it. Search or expand to discover related knowledge."));return}
+ if(!n){d.append(heading("Explore a connection"),el("p","Select any node to view its information and available actions."),note("Click a node to preview its connections. Double-click to expand its neighborhood. Use the Inspector to read details or start an investigation."));return}
  const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",appearance(n).label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),appearance(n).color),t);d.append(head);
  if(n.description)d.append(el("p",n.description));
  if(n.kind)info(d,"Claim kind",n.kind+" · not an evidence assessment");
@@ -333,7 +351,7 @@ function renderGraph(){
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
  tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
  if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}
- if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
+ const showGuide=!state.focus&&!state.selected&&!state.edge&&!state.scope&&!state.query&&!state.category&&!state.type&&!state.collection&&!state.origin&&state.lens==="Explorer"&&!state.isolate;
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
  const markerIDs=new Map();let mi=0;
@@ -371,7 +389,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · middle-drag to pan · click to preview · double-click to expand";
+ content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}

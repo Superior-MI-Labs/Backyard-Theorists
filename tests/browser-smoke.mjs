@@ -11,6 +11,18 @@ try{
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto(origin);await page.locator(".graph-node").first().waitFor();
  assert.equal(await page.locator('[data-node="work:foundation-particle-masses"]').count(),1);
+ const guide=page.getByRole("region",{name:"Start exploring Nexus"});await guide.waitFor();
+ await guide.getByRole("button",{name:"Find a topic"}).click();assert.ok(await page.getByRole("searchbox",{name:"Search knowledge"}).evaluate(n=>n===document.activeElement));
+ await guide.getByRole("button",{name:"Ask a research question"}).click();await page.getByRole("textbox",{name:"Investigation question"}).waitFor();
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();await guide.waitFor();
+ await guide.getByRole("button",{name:"Explore my files"}).click();await page.locator('input[aria-label="Select local files"]').waitFor({state:"attached"});
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();await guide.waitFor();
+ await guide.getByRole("button",{name:"Browse published work"}).click();await page.locator("#content h1").waitFor();
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();await guide.waitFor();
+ const query=page.getByRole("searchbox",{name:"Search knowledge"});await query.fill("zz-unmatched-private-test-12345");await page.getByRole("button",{name:"Search",exact:true}).click();
+ const searchRecovery=page.getByRole("region",{name:"Search recovery"});await searchRecovery.waitFor();
+ await searchRecovery.getByRole("button",{name:"Explore public sources"}).click();assert.notEqual(await page.getByRole("searchbox",{name:"External search"}).inputValue(),"zz-unmatched-private-test-12345");
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();await guide.waitFor();
  await page.getByRole("button",{name:"Knowledge Foundation",exact:true}).click();
  await page.locator("#content h1").waitFor();
  assert.ok((await page.locator("#content").innerText()).includes("Particle masses"));
