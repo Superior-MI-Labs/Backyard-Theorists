@@ -246,7 +246,7 @@ function renderDetails(){
  if(e){
   const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?(e.type==="local-reference"?"Literal source locator match in a private section; not evidence, endorsement or proof of citation.":e.type==="local-shared"?"User-selected shared-content candidate. Lexical overlap is not semantic equivalence or evidence.":"Observed local containment or extracted text structure. Session-private."):"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
-  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
+  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){for(const ref of e.evidence||[]){const n=graph.nodes.get(ref.id);if(n)d.append(nodeRow(n,()=>openDetail(ref.id)));else d.append(el("small",ref.id));info(d,"Inspected revision / locator",[ref.revision,ref.locator].filter(Boolean).join(" · "))}d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
  if(!n){d.append(note("Select a node or edge to inspect it. Search or expand to discover related knowledge."));return}
  const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",appearance(n).label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),appearance(n).color),t);d.append(head);
@@ -458,7 +458,7 @@ function editProposal(from,to,existing=null){
  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
  form.onsubmit=e=>{e.preventDefault();try{
   const first=direction.querySelector("select").value;
-  local=putRelation(local,{id:existing?.id||"proposal-"+crypto.randomUUID(),from:first,to:first===from?to:from,predicate:pred.querySelector("select").value,reason:reason.value,created:existing?.created||new Date().toISOString()});
+  local=putRelation(local,{id:existing?.id||"proposal-"+crypto.randomUUID(),from:first,to:first===from?to:from,predicate:pred.querySelector("select").value,reason:reason.value,created:existing?.created||new Date().toISOString(),...(existing?.evidence?.length?{evidence:existing.evidence,attribution:(existing.attribution||"AI proposal")+" · edited by user"}:{})});
   graph.setPrivateRelations(local.relations);const saved=saveLocal();dialog.close();
   if(state.view==="graph"){change({visible:[...new Set([from,to,...state.visible])].slice(0,LIMIT),hidden:state.hidden.filter(x=>x!==from&&x!==to),preview:null,trail:[],spotlight:false,isolate:false,origin:"",edge:null})}else render();
   $("status").textContent=saved?"Private proposal saved":"Proposal in memory; storage unavailable, export a backup";
@@ -484,7 +484,8 @@ function renderNotes(){
  if(!local.canvases.length)s.append(note("Save an exploration to retain its nodes, positions, camera, filters and expansion state. External data itself is not copied."));
  s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
  for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
- c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"),el("p",p.reason));
+ c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"+(p.attribution?" · "+p.attribution:"")),el("p",p.reason));
+ for(const ref of p.evidence||[]){const n=graph.nodes.get(ref.id);if(n)c.append(nodeRow(n,()=>openDetail(ref.id)));else c.append(el("small",ref.id));c.append(el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")))}
  if(a&&b)c.append(button("Edit proposal",()=>editProposal(p.from,p.to,p)),button("Explore proposal",()=>change({view:"graph",scope:null,drillStack:[],visible:[p.from,p.to],expanded:[],preview:null,trail:[],spotlight:false,selected:p.from,focus:p.from,positions:[],camera:null,hidden:[],hiddenEdges:[],isolate:false,origin:"private"})));
  for(const id of [p.from,p.to].filter(id=>!graph.nodes.has(id)&&parseExternal(id)))c.append(button("Retrieve "+id,()=>{openDiscovery();discovery.recover=id;renderDiscovery()}));
  c.append(button("Remove proposal",()=>removeProposal(p.id)));s.append(c)}
@@ -633,22 +634,26 @@ function renderLocal(){
  }
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
 }
-let investigation={goal:"",model:"deterministic",tag:"",controller:null,trace:[],result:null,saved:false};
+let investigation={goal:"",model:"deterministic",tag:"",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
 function renderInvestigation(){
  const s=sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
  s.append(note("Deterministic mode uses existing search and graph operations, not AI. Local Ollama is optional and receives only the explicitly entered question and public results. Use an installed tool-capable model and a trusted local-only Ollama server; no hosted inference is configured."));
  const goal=el("textarea");goal.maxLength=500;goal.value=investigation.goal;goal.placeholder="Public topic or question (e.g. URRT)";goal.setAttribute("aria-label","Investigation question");goal.disabled=!!investigation.controller;goal.oninput=()=>investigation.goal=goal.value;
  const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"]]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
  s.append(goal,mode);
- if(investigation.model==="ollama"){const tag=el("input");tag.value=investigation.tag;tag.placeholder="Installed local model tag";tag.setAttribute("aria-label","Ollama model tag");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag)}
+ if(investigation.model==="ollama"){const tag=el("input");tag.value=investigation.tag;tag.placeholder="Installed local model tag";tag.setAttribute("aria-label","Ollama model tag");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag);
+  const permissions=el("details");permissions.append(el("summary","Optional public provider retrieval"),note("Selected providers may receive public query terms chosen by the model. Maximum four retrieval operations per session. No private resources are available."));
+  for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const label=el("label",null,"check"),input=el("input");input.type="checkbox";input.checked=investigation.providers.includes(id);input.disabled=!!investigation.controller;input.onchange=()=>{investigation.providers=input.checked?[...new Set([...investigation.providers,id])]:investigation.providers.filter(v=>v!==id)};label.append(input,document.createTextNode(p.label));permissions.append(label)}
+  s.append(permissions)}
  const status=el("p",investigation.controller?"Investigation running…":investigation.result?.status||"Ready","muted"),start=button("Start investigation",async()=>{
   if(investigation.controller)return;
   try{
    if(!investigation.goal.trim())throw Error("Enter a public research question");
    const model=investigation.model==="ollama"?ollamaModel(investigation.tag):deterministicModel();
-   if(investigation.model==="ollama"&&!confirm("Send this public question and public graph results to the local Ollama endpoint? Do not include private information."))return;
-   const controller=new AbortController();investigation.controller=controller;investigation.trace=[];investigation.result=null;investigation.saved=false;renderInvestigation();
-   investigation.result=await investigate({graph,model,goal:investigation.goal,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
+   const providers=investigation.model==="ollama"?investigation.providers.slice():[];
+   if(investigation.model==="ollama"&&!confirm("Send this public question and public graph results to the local Ollama endpoint? "+(providers.length?"Model-generated public queries may also be sent to: "+providers.map(id=>PROVIDERS[id].label).join(", ")+". ":"")+"Do not include private information."))return;
+   const controller=new AbortController();investigation.controller=controller;investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();renderInvestigation();
+   investigation.result=await investigate({graph,model,goal:investigation.goal,providers,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
    investigation.controller=null;if(state.view==="investigate")renderInvestigation();
   }catch(e){investigation.controller=null;if(state.view==="investigate")status.textContent=e.message}
  },"primary");start.disabled=!!investigation.controller;
@@ -658,6 +663,16 @@ function renderInvestigation(){
  for(const id of [...new Set(ids)].slice(0,20)){const n=graph.nodes.get(id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(id)))}
  const details=el("details");details.append(el("summary","Structured result"),el("pre",JSON.stringify(e.result,null,2),"text-preview"));card.append(details);s.append(card)}
  const result=investigation.result;
+ if(result?.proposals?.length){s.append(heading("Relationship drafts"),note("These are model-generated candidates, not verified evidence. Review each reason and its cited resources before accepting."));
+  for(const [i,p] of result.proposals.entries()){const card=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
+   card.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · "+result.model),el("p",p.reason));
+   for(const e of p.evidence){const n=graph.nodes.get(e.id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(e.id)),el("small",[e.revision,e.locator].filter(Boolean).join(" · ")))}
+   const accept=button(investigation.accepted.has(i)?"Accepted private proposal":"Accept relationship draft",()=>{
+    if(investigation.accepted.has(i)||![p.from,p.to,...p.evidence.map(e=>e.id)].every(id=>publicNode(graph.nodes.get(id))))return;
+    try{local=putRelation(local,{...p,id:"proposal-"+crypto.randomUUID(),created:new Date().toISOString(),attribution:"AI proposal · "+result.model+" · user accepted"});graph.setPrivateRelations(local.relations);investigation.accepted.add(i);const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Draft accepted as an unreviewed private proposal":"Proposal in memory; storage unavailable"}catch(e){status.textContent=e.message}
+   });accept.disabled=investigation.accepted.has(i);card.append(accept);s.append(card)
+  }
+ }
  if(result?.finding){s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
  for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
  const save=button(investigation.saved?"Accepted into notes":"Accept finding into private notes",()=>{

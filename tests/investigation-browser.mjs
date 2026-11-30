@@ -12,7 +12,8 @@ try{
   const u=route.request().url();if(u.startsWith(origin))return route.continue();
   if(u!=="http://127.0.0.1:11434/api/chat"){unexpected.push(u);return route.abort()}
   const data=route.request().postDataJSON();requests.push(data);
-  const step=requests.length,call=step===1?{name:"nexus_inspect",arguments:{id:"foundation-particle-masses-2022#mass-ratio-value"}}:{name:"nexus_finish",arguments:{finding:"Fixture finding based on an inspected reference value.",citations:["foundation-particle-masses-2022#mass-ratio-value"]}};
+  const step=requests.length,a="foundation-particle-masses-2022#mass-ratio-value",b="urrt-archive-06#conjugation-no-go";
+  const call=step===1?{name:"nexus_inspect",arguments:{id:a}}:step===2?{name:"nexus_inspect",arguments:{id:b}}:step===3?{name:"nexus_propose_relationship",arguments:{from:a,to:b,predicate:"Research question",reason:"Fixture draft for human review.",citations:[a,b]}}:{name:"nexus_finish",arguments:{finding:"Fixture finding based on an inspected reference value.",citations:[a,b]}};
   return route.fulfill({json:{message:{role:"assistant",tool_calls:[{function:call}]},done:true},headers:{"access-control-allow-origin":new URL(origin).origin}});
  });
  await page.goto(origin+"#local");
@@ -32,7 +33,12 @@ try{
  page.once("dialog",d=>d.accept());
  await page.getByRole("button",{name:"Start investigation",exact:true}).click();
  await page.getByText("Fixture finding based on an inspected reference value.",{exact:true}).waitFor();
- assert.equal(requests.length,2);assert.ok(requests[0].tools.some(t=>t.function.name==="nexus_inspect"));
+ assert.equal(requests.length,4);assert.ok(requests[0].tools.some(t=>t.function.name==="nexus_inspect"));
+ assert.ok(!requests[0].tools.some(t=>t.function.name==="nexus_discover"));
+ const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("backyard-nexus-workspace-v1")));
+ assert.equal((await stored()).relations.length,0);
+ await page.getByRole("button",{name:"Accept relationship draft",exact:true}).click();
+ const saved=(await stored()).relations[0];assert.equal(saved.evidence.length,2);assert.match(saved.attribution,/AI proposal/);
  assert.ok(requests[1].messages.some(m=>m.role==="tool"&&m.content.includes("reference-value")));
  assert.ok(!JSON.stringify(requests).includes("PRIVATE_FIXTURE"));assert.ok(!JSON.stringify(requests).includes("PRIVATE_BODY"));assert.deepEqual(unexpected,[]);
  console.log("Investigation qualification passed: public-only commands, deterministic exploration, mocked Ollama tool calls, explicit acceptance");

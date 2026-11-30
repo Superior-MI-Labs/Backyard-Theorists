@@ -17,7 +17,7 @@ jobs:
       - run: python -m unittest discover -s tests
       - run: python pipeline/build.py
       - name: Install pinned browser dependencies
-        run: npm install --no-save --package-lock=false --ignore-scripts --omit=optional playwright@1.51.1 pdfjs-dist@6.5.438
+        run: npm install --no-save --package-lock=false --ignore-scripts --omit=optional playwright@1.51.1 pdfjs-dist@6.5.438 @modelcontextprotocol/server@2.3.1 zod@4.1.12
       - name: Stage local PDF text extraction runtime
         run: python pipeline/vendor_pdf.py
       - run: node --check site/app.mjs && node --check site/graph.mjs && node --check site/providers.mjs && node --check site/research.mjs && node --check site/resources.mjs && node --check site/content.mjs
