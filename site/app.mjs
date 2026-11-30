@@ -2,6 +2,8 @@ import {canIndex,extractContent,contentBudget,officeKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {can} from "./capabilities.mjs";
+import {publicNode} from "./commands.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
@@ -62,6 +64,7 @@ function initial(){
  }return d
 }
 function hashFor(){
+ if(state.view==="investigate")return "#investigate";
  if(state.view==="discover")return "#discover";
  if(state.view==="local"||((state.view==="detail"||state.view==="graph")&&(isLocalId(state.tab)||isLocalId(state.focus)||isLocalId(state.scope?.root))))return "#local";
  if(state.view==="submit"||state.view==="policy"||state.view==="notes")return "#"+state.view;
@@ -82,7 +85,7 @@ function historyView(entry){return entry?.privateKey?privateHistory.get(entry.pr
 function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);const clean=canvasState(d);d.scope=clean.scope;d.drillStack=clean.drillStack;return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
- if(["submit","policy","notes","discover","local"].includes(p)){d.view=p;return d}
+ if(["submit","policy","notes","discover","local","investigate"].includes(p)){d.view=p;return d}
  if(p==="work"||p==="node"||(p==="nexus"&&arg)){
   const id=graph.nodes.has(arg)?arg:graph.nodes.has(workId(arg))?workId(arg):null;
   if(id){d.focus=id;d.selected=id;d.visible=[id];d.expanded=[id];if(p!=="nexus"){d.view="detail";d.tab=id}}
@@ -183,6 +186,7 @@ function renderChrome(){
  const foundation=button("",()=>change({view:"list",type:"work",collection:"foundation",query:"",category:"",lens:"Explorer",isolate:false}));foundation.append(icon("network","#54e6cf"),document.createTextNode("Knowledge Foundation"));foundation.setAttribute("aria-pressed",String(state.view==="list"&&state.collection==="foundation"));nav.append(foundation);
  const discover=button("",()=>openDiscovery());discover.append(icon("globe","#93b2ff"),document.createTextNode("Discover external knowledge"));discover.setAttribute("aria-pressed",String(state.view==="discover"));nav.append(discover);
  const files=button("",()=>change({view:"local"}));files.append(icon("folder","#e8b866"),document.createTextNode("Local files"));files.setAttribute("aria-pressed",String(state.view==="local"));nav.append(files);
+ const inv=button("",()=>change({view:"investigate"}));inv.append(icon("brain","#78c9bd"),document.createTextNode("Investigations"));inv.setAttribute("aria-pressed",String(state.view==="investigate"));nav.append(inv);
  const ws=button("",()=>change({view:"notes"}));ws.append(icon("note"),document.createTextNode("Research workspace"));ws.setAttribute("aria-pressed",String(state.view==="notes"));nav.append(ws);
  const f=$("filters");f.replaceChildren(sub("Knowledge filters"),
   field("Lens",Object.keys(LENSES).map(v=>[v,v]),state.lens,lens=>filterChange({lens})),
@@ -202,7 +206,7 @@ function renderChrome(){
  if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p){for(const id of state.trail.slice(-3)){const v=graph.nodes.get(id);if(v&&id!==state.focus&&id!==state.preview)crumb.append(el("span","›"),button(compact(v.label,20),()=>selectNode(id)))}crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}}
  if(activeEdge())crumb.append(el("span","›"),el("span",REL[activeEdge().type]?.label||activeEdge().type));
  const tabs=$("tabs");tabs.replaceChildren();
- for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["discover","Discover",true],["local","Local files",state.view==="local"||localSets.size>0],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
+ for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["discover","Discover",true],["investigate","Investigations",true],["local","Local files",state.view==="local"||localSets.size>0],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
   if(!available)continue;const b=button(label,()=>change({view:key}));b.setAttribute("aria-pressed",String(state.view===key));tabs.append(b)
  }
 }
@@ -629,9 +633,43 @@ function renderLocal(){
  }
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
 }
+let investigation={goal:"",model:"deterministic",tag:"",controller:null,trace:[],result:null,saved:false};
+function renderInvestigation(){
+ const s=sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
+ s.append(note("Deterministic mode uses existing search and graph operations, not AI. Local Ollama is optional and receives only the explicitly entered question and public results. Use an installed tool-capable model and a trusted local-only Ollama server; no hosted inference is configured."));
+ const goal=el("textarea");goal.maxLength=500;goal.value=investigation.goal;goal.placeholder="Public topic or question (e.g. URRT)";goal.setAttribute("aria-label","Investigation question");goal.disabled=!!investigation.controller;goal.oninput=()=>investigation.goal=goal.value;
+ const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"]]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
+ s.append(goal,mode);
+ if(investigation.model==="ollama"){const tag=el("input");tag.value=investigation.tag;tag.placeholder="Installed local model tag";tag.setAttribute("aria-label","Ollama model tag");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag)}
+ const status=el("p",investigation.controller?"Investigation running…":investigation.result?.status||"Ready","muted"),start=button("Start investigation",async()=>{
+  if(investigation.controller)return;
+  try{
+   if(!investigation.goal.trim())throw Error("Enter a public research question");
+   const model=investigation.model==="ollama"?ollamaModel(investigation.tag):deterministicModel();
+   if(investigation.model==="ollama"&&!confirm("Send this public question and public graph results to the local Ollama endpoint? Do not include private information."))return;
+   const controller=new AbortController();investigation.controller=controller;investigation.trace=[];investigation.result=null;investigation.saved=false;renderInvestigation();
+   investigation.result=await investigate({graph,model,goal:investigation.goal,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
+   investigation.controller=null;if(state.view==="investigate")renderInvestigation();
+  }catch(e){investigation.controller=null;if(state.view==="investigate")status.textContent=e.message}
+ },"primary");start.disabled=!!investigation.controller;
+ const cancel=button("Cancel investigation",()=>investigation.controller?.abort());cancel.disabled=!investigation.controller;s.append(start,cancel,status,heading("Activity trail"));
+ for(const e of investigation.trace){const card=el("div",null,"card");card.append(el("h3",e.step+" · "+e.name),el("small",JSON.stringify(e.args)));
+ const ids=[e.result.node?.id,e.result.left?.id,e.result.right?.id,...(e.result.items||[]).map(v=>v.node?.id||v.id)].filter(Boolean);
+ for(const id of [...new Set(ids)].slice(0,20)){const n=graph.nodes.get(id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(id)))}
+ const details=el("details");details.append(el("summary","Structured result"),el("pre",JSON.stringify(e.result,null,2),"text-preview"));card.append(details);s.append(card)}
+ const result=investigation.result;
+ if(result?.finding){s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
+ for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
+ const save=button(investigation.saved?"Accepted into notes":"Accept finding into private notes",()=>{
+  if(investigation.saved||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
+  const entry="\n\n[Unreviewed investigation · "+result.model+"]\n"+result.finding+"\nInspected resource IDs: "+result.citations.join(", ");
+  if(local.notes.length+entry.length>200000){status.textContent="Notes limit reached; export or shorten existing notes.";return}
+  local.notes+=entry;investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding added to private notes":"Finding in memory; storage unavailable";
+ });save.disabled=investigation.saved||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
+}
 function render(){
  releasePreviews();closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
- if(state.view==="local")renderLocal();else if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
+ if(state.view==="investigate")renderInvestigation();else if(state.view==="local")renderLocal();else if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
 }
 function setup(){
  document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu()});
