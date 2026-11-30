@@ -2,11 +2,12 @@
 import {parseExternal} from "./providers.mjs";
 import {privateRelation} from "./research.mjs";
 import {isLocalId,LOCAL_LIMIT} from "./resources.mjs";
+import {lexicalCandidates,exactReferences,SECTION_LIMIT,SECTION_CHARS} from "./content.mjs";
 export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
  author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
  concept:{label:"Definition",color:"#66cef9",icon:"brain"},claim:{label:"Claim",color:"#f5bf69",icon:"claim"},
- material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"},external:{label:"External knowledge",color:"#93b2ff",icon:"globe"}, "local-folder":{label:"Private folder",color:"#e8b866",icon:"folder"},"local-file":{label:"Private file",color:"#c1a8ff",icon:"file"}
+ material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"},external:{label:"External knowledge",color:"#93b2ff",icon:"globe"}, "local-folder":{label:"Private folder",color:"#e8b866",icon:"folder"},"local-file":{label:"Private file",color:"#c1a8ff",icon:"file"},"local-section":{label:"Private section",color:"#78c9bd",icon:"note"}
 };
 export const REL={
  contains:{color:"#7186a8",label:"Contains",origin:"structural"},
@@ -16,11 +17,11 @@ export const REL={
  supports:{color:"#54e6cf",label:"Supports"},contradicts:{color:"#f07889",label:"Contradicts"},
  extends:{color:"#ae95ff",label:"Extends"},"depends-on":{color:"#e8b866",label:"Depends on"},
  references:{color:"#65c8ef",label:"References"},"potential-equivalence":{color:"#a6aebf",label:"Potential equivalence"},
- related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"},"external-link":{color:"#93b2ff",label:"Provider relationship",origin:"external"},"private-proposal":{color:"#e6a5ff",label:"Private proposal",origin:"private"},"local-contains":{color:"#e8b866",label:"Local containment",origin:"local"}
+ related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"},"external-link":{color:"#93b2ff",label:"Provider relationship",origin:"external"},"private-proposal":{color:"#e6a5ff",label:"Private proposal",origin:"private"},"local-contains":{color:"#e8b866",label:"Local containment",origin:"local"},"local-reference":{color:"#78c9bd",label:"Exact reference mention",origin:"local"}
 };
 export const LENSES={
  Explorer:[],Research:["work","version","topic","concept","claim","material","source","external"],Learning:["topic","concept","claim","material","source","external"],
- Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source","local-folder","local-file"]
+ Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source","local-folder","local-file","local-section"]
 };
 export const LIMIT=100;
 const labelKey=k=>k.split(":").at(-1).replaceAll("-"," ");
@@ -75,7 +76,7 @@ export function makeGraph(data){
   for(const c of r.citations||[]){const s=nodes.get(sourceId(c.source_id));if(!s)throw Error("Missing source "+c.source_id);if(!s.versions.includes(r.id))s.versions.push(r.id);edge(c.target,s.id,"citation",{source:c.locator,attribution:s.source.credit})}
  }
  const index=new Map();
- const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
+ const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,n.type==="local-section"?n.text:null,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
  for(const n of nodes.values())reindex(n);
  function ingest(batch){
   const incoming=new Map();
@@ -99,6 +100,33 @@ export function makeGraph(data){
   for(const e of batch.edges||[])if(e.type!=="local-contains"||e.origin!=="local"||incoming.get(e.from)?.type!=="local-folder"||!incoming.has(e.to)||e.from===e.to)throw Error("Invalid local containment");
   for(const n of incoming.values()){node(n);reindex(n)}
   for(const e of batch.edges){const {from,to,type,...details}=e;edge(from,to,type,details)}
+ }
+ function ingestSections(fileId,result){
+  const file=nodes.get(fileId);
+  if(file?.type!=="local-file"||file.mime!=="text/plain")throw Error("Local text resource unavailable");
+  if(file.contentIndexed)return graphSections(fileId);
+  const items=result.sections;
+  if(!Array.isArray(items)||items.length>SECTION_LIMIT||items.some(s=>typeof s.text!=="string"||s.text.length>SECTION_CHARS||!Number.isSafeInteger(s.start)||!Number.isSafeInteger(s.end)||s.end-s.start!==s.text.length))throw Error("Invalid section projection");
+  const count=[...nodes.values()].filter(n=>n.local).length;
+  if(count+items.length>LOCAL_LIMIT)throw Error("Session resource limit reached; remove a collection first.");
+  // A reserved numeric range separates derived sections from original file/folder IDs.
+  const base=1000+Number(fileId.split(":").at(-1))*SECTION_LIMIT;
+  const created=items.map((s,i)=>({id:"local:"+file.collectionId+":"+(base+i),type:"local-section",local:true,collection:"local",collectionId:file.collectionId,visibility:"session-private",parent:fileId,label:s.label,description:"Lines "+s.startLine+"–"+s.endLine,source:"Decoded UTF-16 offsets "+s.start+"–"+s.end+" (end exclusive)",text:s.text,start:s.start,end:s.end,startLine:s.startLine,endLine:s.endLine,references:s.references,capabilities:["inspect","expand","drilldown"]}));
+  if(created.some(n=>nodes.has(n.id)))throw Error("Section identity collision");
+  for(const n of created){node(n);reindex(n);edge(fileId,n.id,"local-contains",{origin:"local",source:n.source,attribution:"Local text extraction",predicate:"Contains text section"})}
+  file.contentIndexed=true;file.contentTruncated=!!result.truncated;file.contentBytes=result.bytes;
+  return created;
+ }
+ function graphSections(fileId){return (adj.get(fileId)||[]).filter(e=>e.from===fileId&&nodes.get(e.to)?.type==="local-section").map(e=>nodes.get(e.to))}
+ function contentMatches(id){
+  const n=nodes.get(id);if(n?.type!=="local-section")return {references:[],terms:[]};
+  return {references:exactReferences(n,nodes.values()),terms:lexicalCandidates(n,nodes.values())};
+ }
+ function linkContentReferences(id){
+  const n=nodes.get(id);if(n?.type!=="local-section")throw Error("Section unavailable");
+  const {references}=contentMatches(id);
+  for(const match of references)edge(id,match.id,"local-reference",{origin:"local",predicate:"Mentions exact source locator",source:"Literal reference at decoded offset "+(n.start+match.offset),attribution:"Local literal matching",status:"mention only"});
+  return references.length;
  }
  function removeLocal(collection){
   const ids=new Set([...nodes.values()].filter(n=>n.local&&n.collectionId===collection).map(n=>n.id));
@@ -157,7 +185,7 @@ export function makeGraph(data){
   }
   return null;
  };
- return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest,ingestLocal,removeLocal,setPrivateRelations};
+ return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest,ingestLocal,ingestSections,graphSections,contentMatches,linkContentReferences,removeLocal,setPrivateRelations};
 }
 // Stable radial rings around the focus; bounded graph, no physics loop.
 export function layout(ids,focus){

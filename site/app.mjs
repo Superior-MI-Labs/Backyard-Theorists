@@ -1,3 +1,4 @@
+import {canIndex,extractContent,CONTENT_BYTES,SECTION_LIMIT} from "./content.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
@@ -33,7 +34,8 @@ const compact=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const storageKey="backyard-nexus-workspace-v1";
 let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
-const localSets=new Map(),previewURLs=new Set();
+const localSets=new Map(),previewURLs=new Set(),indexBusy=new Set(),privateHistory=new Map();
+let privateHistoryId=0;
 function releasePreviews(){for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
@@ -66,7 +68,14 @@ function hashFor(){
  if(state.focus)return "#nexus/"+encodeURIComponent(state.focus);
  return "#nexus";
 }
-function store(replace){const hash=hashFor();lastHash=hash;history[replace?"replaceState":"pushState"]({nexus:true,state:clone(state),step},"",hash)}
+function store(replace){const hash=hashFor();lastHash=hash;
+ let entry={nexus:true,state:clone(state),step};
+ if(localSets.size||hasLocalState(state)){const key=replace&&history.state?.privateKey||"session-"+(++privateHistoryId);
+ privateHistory.set(key,entry.state);while(privateHistory.size>120)privateHistory.delete(privateHistory.keys().next().value);
+ entry={nexus:true,privateKey:key,step};}
+ history[replace?"replaceState":"pushState"](entry,"",hash)
+}
+function historyView(entry){return entry?.privateKey?privateHistory.get(entry.privateKey):entry?.state}
 function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);const clean=canvasState(d);d.scope=clean.scope;d.drillStack=clean.drillStack;return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
@@ -226,7 +235,7 @@ function provenance(parent,n){
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
-  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?"Containment observed in a browser-selected directory. Session-private.":"Derived from the canonical publication structure."));
+  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?(e.type==="local-reference"?"Literal source locator match in a private section; not evidence, endorsement or proof of citation.":"Observed local containment or extracted text structure. Session-private."):"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
   info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
@@ -240,18 +249,18 @@ function renderDetails(){
  if(n.record&&n.type!=="work"){info(d,"Version",n.record.version);info(d,"Domain",n.record.category)}
  if(n.type==="topic")d.append(note("Definitions share a discovery label; they need not mean the same thing."));
  if(n.type==="author")d.append(note("Derived from publication credits. No author biography has been submitted."));
- if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)))}}
+ if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)));if(state.view!=="detail")appendIndexAction(d,n)}if(n.type==="local-section"){d.append(button("Open parent document",()=>openDetail(n.parent)));if(state.view!=="detail")appendContentSummary(d,n)}}
  if(n.type==="material"){
   if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
  }
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button("Open details",()=>openDetail(n.id)));if(!n.local)actions.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- if(!n.local)actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":"Drill into neighborhood",()=>drillResource(n)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ if(!n.local)actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":"Drill into neighborhood",()=>drillResource(n)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
- const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});if(related.length){d.append(heading("Connections · "+related.length));const groups=new Map();for(const v of related){const k=relationGroup(v.edge)+(v.edge.type==="local-contains"?(v.edge.from===n.id?"|children":"|parent"):"");if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}for(const [k,vs] of groups){const group=el("details",null,"connection-group"),localEdge=vs[0].edge.type==="local-contains",children=localEdge&&vs[0].edge.from===n.id,name=localEdge?(children?"Folder contents":"Parent folder"):vs[0].edge.predicate||REL[vs[0].edge.type]?.label||vs[0].edge.type;group.open=related.length<=12;group.append(el("summary",name+" · "+vs.length));if(localEdge){if(children)group.append(button("Drill into "+name,()=>drillResource(n)));else group.append(button("Open parent folder",()=>drillResource(vs[0].node)))}else group.append(button("Drill into "+name,()=>drillInto(n.id,k,name)));let shown=0;const rows=el("div");const more=button("Show more",()=>add());function add(){for(const v of vs.slice(shown,shown+20))rows.append(relationRow(v.edge,n.id));shown+=20;more.hidden=shown>=vs.length}group.append(rows,more);add();d.append(group)}}
+ const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});if(related.length){d.append(heading("Connections · "+related.length));const groups=new Map();for(const v of related){const k=relationGroup(v.edge)+(v.edge.type==="local-contains"?(v.edge.from===n.id?"|children":"|parent"):"");if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}for(const [k,vs] of groups){const group=el("details",null,"connection-group"),localEdge=vs[0].edge.type==="local-contains",children=localEdge&&vs[0].edge.from===n.id,name=localEdge?(children?(n.type==="local-file"?"Document sections":"Folder contents"):(n.type==="local-section"?"Parent document":"Parent folder")):vs[0].edge.predicate||REL[vs[0].edge.type]?.label||vs[0].edge.type;group.open=related.length<=12;group.append(el("summary",name+" · "+vs.length));if(localEdge){if(children)group.append(button("Drill into "+name,()=>drillResource(n)));else group.append(button("Open "+name.toLowerCase(),()=>openDetail(vs[0].node.id)))}else group.append(button("Drill into "+name,()=>drillInto(n.id,k,name)));let shown=0;const rows=el("div");const more=button("Show more",()=>add());function add(){for(const v of vs.slice(shown,shown+20))rows.append(relationRow(v.edge,n.id));shown+=20;more.hidden=shown>=vs.length}group.append(rows,more);add();d.append(group)}}
 }
 function graphView(){
  const scoped=state.scope?drillMembers(graph,state.scope,{historical:state.historical,origin:state.origin}):null;
@@ -260,7 +269,7 @@ function graphView(){
  const allowed=new Set((scoped||matches?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
  return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate||scoped?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
 }
-function drillResource(n){if(n.type==="local-folder"){const e=graph.neighbors(n.id).find(v=>v.edge.type==="local-contains"&&v.edge.from===n.id)?.edge;drillInto(n.id,e?relationGroup(e):JSON.stringify(["local","local-contains",""]),"Folder contents","outgoing")}else drillInto(n.id)}
+function drillResource(n){if(n.type==="local-file"&&n.contentIndexed){drillInto(n.id,JSON.stringify(["local","local-contains","Contains text section"]),"Document sections","outgoing");return}if(n.type==="local-folder"){const e=graph.neighbors(n.id).find(v=>v.edge.type==="local-contains"&&v.edge.from===n.id)?.edge;drillInto(n.id,e?relationGroup(e):JSON.stringify(["local","local-contains",""]),"Folder contents","outgoing")}else drillInto(n.id)}
 function drillInto(id,group=null,label="All relationships",direction=null){
  if(!graph.nodes.has(id))return;
  if(state.drillStack.length>=8){$("status").textContent="Drilldown depth limit reached; return to a parent before drilling further.";return}
@@ -346,7 +355,8 @@ function detailsList(s,n,title,types){
 function renderDetail(){
  const n=graph.nodes.get(state.tab);if(!n){sheet("No selection","Choose a node to open its details.");return}
  const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material"||n.type==="local-file");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)));if(!n.local)bar.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
- if(n.type==="material"||n.type==="local-file"){renderMaterial(s,n);return}
+ if(n.type==="material"||n.type==="local-file"){if(n.local)appendIndexAction(s,n);renderMaterial(s,n);return}
+ if(n.type==="local-section"){s.append(note("Private extracted text; the original file is authoritative."),el("p",n.description+" · "+n.source),button("Open parent document",()=>openDetail(n.parent)),el("pre",n.text,"text-preview"));appendContentSummary(s,n);return}
  if(n.type==="local-folder"){s.append(note("Browser-selected folder contents. No filesystem scanning or uploading."),button("Drill into folder",()=>drillResource(n)));const children=graph.neighbors(n.id).filter(v=>v.edge.type==="local-contains"&&v.edge.from===n.id).map(v=>v.node);s.append(heading("Contents · "+children.length));const list=el("div");let shown=0;const more=button("Show more files",()=>append());function append(){for(const child of children.slice(shown,shown+50))list.append(nodeRow(child,()=>openDetail(child.id)));shown+=50;more.hidden=shown>=children.length}s.append(list,more);append();return}
  s.append(el("p",n.description||""));if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){
@@ -490,7 +500,7 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));if(!n.local){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));if(canIndex(n)&&!n.contentIndexed)action("Index text content",()=>indexFile(n));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));if(!n.local){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
  if(ids.length>1){if(!ids.some(isLocalId))action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2&&!ids.some(isLocalId)){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
@@ -522,6 +532,30 @@ function renderDiscovery(){
  const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
 }
+function appendIndexAction(parent,n){
+ if(!canIndex(n))return;
+ if(n.contentIndexed){const sections=graph.graphSections(n.id);parent.append(note(sections.length+" indexed sections · "+n.contentBytes+" bytes read"+(n.contentTruncated?" · partial index":"")),button("Explore document sections",()=>drillResource(n)))}
+ else{const b=button(indexBusy.has(n.id)?"Indexing…":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing: up to "+(CONTENT_BYTES/1024)+" KiB / "+SECTION_LIMIT+" sections. UTF-8 text only."))}
+}
+async function indexFile(n){
+ if(!canIndex(n)||indexBusy.has(n.id))return;
+ if(n.contentIndexed){drillResource(n);return}
+ indexBusy.add(n.id);$("status").textContent="Indexing selected text locally…";const original=state;
+ try{const result=await extractContent(localHandle(n),n);if(graph.nodes.get(n.id)!==n)return;
+ const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=items.length+" sections indexed"+(result.truncated?" · partial index":"")+". Search their content locally or drill into the document."}}
+ catch(e){if(state===original)$("status").textContent=e.message}
+ finally{indexBusy.delete(n.id);if(state===original)renderDetails()}
+}
+function appendContentSummary(parent,n){
+ const matches=graph.contentMatches(n.id);
+ parent.append(heading("Reference mentions"),note("Extracted locators and exact label matches are discovery aids only. No links are fetched or interpreted as verified evidence."));
+ if(n.references?.length){for(const r of n.references)parent.append(el("p",r.value+" · offset "+(n.start+r.offset),"muted"))}
+ else parent.append(el("p","No URL or DOI mentions found.","muted"));
+ if(matches.references.length){parent.append(sub("Already indexed source matches"));for(const m of matches.references)parent.append(nodeRow(graph.nodes.get(m.id),()=>openDetail(m.id)));
+ parent.append(button("Connect exact source mentions",()=>{const count=graph.linkContentReferences(n.id);render();$("status").textContent=count+" session-private reference matches linked. Not evidence."}))}
+ if(matches.terms.length){parent.append(sub("Possible connections · literal label matches"));for(const m of matches.terms){const row=el("div",null,"card");row.append(nodeRow(graph.nodes.get(m.id),()=>openDetail(m.id)),el("small","Matched “"+m.match+"” at offset "+(n.start+m.offset)));parent.append(row)}}
+ else parent.append(el("p","No matching public concept labels in the currently retrieved graph.","muted"));
+}
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
  s.append(note("Files and relative directory names remain in this browser session. They are not uploaded, indexed remotely or included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
@@ -534,7 +568,7 @@ function renderLocal(){
  s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
  for(const b of localSets.values()){
   const root=graph.nodes.get(b.root),card=el("div",null,"card");
-  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",b.handles.size+" files · "+b.nodes.length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);change({...defaults(),view:"local"})}));
+  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",b.handles.size+" files · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);privateHistory.clear();change({...defaults(),view:"local"})}));
   s.append(card)
  }
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
@@ -552,9 +586,9 @@ function setup(){
  $("back").onclick=()=>history.back();$("forward").onclick=()=>history.forward();$("submit").onclick=()=>change({view:"submit"});
  $("search-form").onsubmit=e=>{e.preventDefault();state.query=$("search").value;doSearch()};
  $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.trail=[];state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
- window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
+ window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=historyView(e.state)?restore(historyView(e.state)):fromHash();step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
- if(history.state?.nexus){const old=history.state.state;if((old?.view==="graph"||old?.view==="detail")&&hasLocalState(old)){state=initial();state.view="local";step=0;maxStep=0}else{const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}}else state=fromHash();
+ if(history.state?.nexus){const old=historyView(history.state);if((old?.view==="graph"||old?.view==="detail")&&hasLocalState(old)){state=initial();state.view="local";step=0;maxStep=0}else{const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=old?restore(old):fromHash();step=history.state.step||0;maxStep=step}}else state=fromHash();
  store(true);render()
 }
 fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);graph.setPrivateRelations(local.relations);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});
