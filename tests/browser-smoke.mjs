@@ -135,8 +135,11 @@ try{
  assert.ok((await page.getByRole("link",{name:"Open email draft ↗"}).getAttribute("href")).startsWith("mailto:"));
  await page.goto(origin+"#nexus");await page.locator(".graph-node").first().waitFor();
  // Browser integration uses deterministic remote API fixtures, not a live-service dependency.
+ let releaseLate,markLate;const lateStarted=new Promise(resolve=>{markLate=resolve}),lateGate=new Promise(resolve=>{releaseLate=resolve});
  await page.route("https://www.wikidata.org/w/api.php?**",async route=>{
   const u=new URL(route.request().url()),a=u.searchParams.get("action"),ids=u.searchParams.get("ids");
+  if(a==="wbsearchentities"&&u.searchParams.get("search")==="cancel fixture"){markLate();await lateGate;await route.fulfill({json:{search:[{id:"Q126",label:"Cancelled candidate"}]},headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}});return}
+  if(a==="wbsearchentities"&&u.searchParams.get("search")==="failure fixture"){await route.fulfill({status:503,body:"Unavailable",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}});return}
   const payload=a==="wbsearchentities"?{search:[{id:"Q123",label:"Fixture external entity",description:"Fixture only"},...(u.searchParams.get("search")==="collection fixture"?[{id:"Q125",label:"Second fixture entity",description:"Fixture only"}]:[])]}:ids==="Q123"?{entities:{Q123:{id:"Q123",lastrevid:321,labels:{en:{value:"Fixture external entity"}},claims:{P31:[{id:"Q123$test",rank:"normal",mainsnak:{datavalue:{value:{id:"Q124"}}}}]}}}}:{entities:{Q124:{labels:{en:{value:"Fixture neighbor"}}},P31:{labels:{en:{value:"instance of"}}}}};
   await route.fulfill({json:payload,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}})
  });
@@ -146,6 +149,16 @@ try{
  await graphOperation.getByText("Select public providers",{exact:true}).click();
  await graphOperation.getByLabel("Wikipedia (English)",{exact:true}).uncheck();
  await graphOperation.getByLabel("D&D 5e SRD (2014)",{exact:true}).uncheck();
+ await graphOperation.getByRole("searchbox",{name:"External search"}).fill("cancel fixture");
+ await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();await lateStarted;
+ await page.getByRole("button",{name:"Publications",exact:true}).click();
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await graphOperation.getByText("Search cancelled. No results added.",{exact:true}).waitFor();
+ const lateResponse=page.waitForResponse(r=>r.url().includes("cancel+fixture")||r.url().includes("cancel%20fixture"));releaseLate();await lateResponse;
+ await graphOperation.getByRole("searchbox",{name:"External search"}).fill("failure fixture");
+ await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
+ await graphOperation.getByText(/Provider unavailable: Provider HTTP 503/).waitFor();
+ assert.equal(await graphOperation.getByText("Cancelled candidate",{exact:true}).count(),0);
  await graphOperation.getByRole("searchbox",{name:"External search"}).fill("collection fixture");
  await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
  await graphOperation.getByRole("button",{name:"Explore all results on canvas (2)",exact:true}).click();
