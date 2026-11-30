@@ -125,7 +125,7 @@ function openDetail(id){if(!graph.nodes.has(id))return;change({view:"detail",tab
 function doSearch(){
  const ids=graph.search(filters()).map(n=>n.id).slice(0,LIMIT);
  const expanded=graph.neighborhood(ids.slice(0,Math.min(ids.length,30)),{depth:1,historical:state.historical,origin:state.origin});
- change({view:"graph",focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
+ change({view:"graph",scope:null,drillStack:[],focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
 }
 function reset(){lastNodeClick=null;const d=initial();change(d)}
 function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
