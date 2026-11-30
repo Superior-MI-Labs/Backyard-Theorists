@@ -1,5 +1,6 @@
 // Public read-only command boundary. Never return graph objects or private workspace state.
 import {isLocalId} from "./resources.mjs";
+import {PROVIDERS,parseExternal,searchProvider,expandProvider} from "./providers.mjs";
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
 const publicEdge=e=>e&&["structural","explicit","external","discovered"].includes(e.origin);
@@ -29,6 +30,41 @@ export function createCommands(graph){
   if(name==="nexus_inspect"){const n=node(args.id);return {node:inspect(n),citations:graph.neighbors(n.id,{historical:true}).filter(v=>publicNode(v.node)&&publicEdge(v.edge)&&v.edge.type==="citation").slice(0,20).map(v=>({node:inspect(v.node),edge:edgeView(v.edge)}))}}
   if(name==="nexus_connections")return connections(args.id);
   if(name==="nexus_compare"){const left=node(args.left),right=node(args.right);return {left:inspect(left),right:inspect(right),relationships:graph.induced([left.id,right.id]).filter(publicEdge).slice(0,12).map(edgeView)}}
+ }
+ return {execute};
+}
+
+// Optional session-bound public discovery. No unrestricted URL tool or private query source.
+export function discoveryTools(providers=[]){
+ const allowed=[...new Set(providers)].filter(p=>Object.hasOwn(PROVIDERS,p)&&PROVIDERS[p].searchable!==false);
+ if(!allowed.length)return [];
+ return [
+ {type:"function",function:{name:"nexus_discover",description:"Search an explicitly enabled public provider. Query is sent to that provider.",parameters:{type:"object",properties:{provider:{type:"string",enum:allowed},query:{type:"string"}},required:["provider","query"],additionalProperties:false}}},
+ {type:"function",function:{name:"nexus_retrieve",description:"Retrieve public relationships for an already indexed external node from an enabled provider.",parameters:{type:"object",properties:{id:{type:"string"}},required:["id"],additionalProperties:false}}}
+ ];
+}
+export function createDiscoveryCommands(graph,{providers=[],signal,search=searchProvider,expand=expandProvider}={}){
+ const allowed=new Set(discoveryTools(providers)[0]?.function.parameters.properties.provider.enum||[]);
+ let remaining=4;
+ const assertActive=()=>{if(signal?.aborted)throw Error("Investigation cancelled")};
+ function spend(){assertActive();if(!remaining)throw Error("External retrieval budget reached");remaining--}
+ async function execute(name,args){
+  if(!args||typeof args!=="object"||Array.isArray(args))throw Error("Invalid discovery arguments");
+  if(name==="nexus_discover"){
+   if(Object.keys(args).sort().join(",")!=="provider,query"||!allowed.has(args.provider)||typeof args.query!=="string"||!args.query.trim()||args.query.length>120||/[\x00-\x1f]/.test(args.query))throw Error("Public provider or query not authorized");
+   spend();const hits=await search(args.provider,args.query);assertActive();
+   const nodes=hits.filter(n=>publicNode(n)&&parseExternal(n.id)?.provider===args.provider).slice(0,12);
+   graph.ingest({nodes,edges:[]});
+   return {provider:args.provider,items:nodes.map(summary),remaining};
+  }
+  if(name==="nexus_retrieve"){
+   if(Object.keys(args).join(",")!=="id"||typeof args.id!=="string"||args.id.length>700||!publicNode(graph.nodes.get(args.id))||!allowed.has(parseExternal(args.id)?.provider))throw Error("Resource or provider not authorized");
+   spend();const batch=await expand(args.id);assertActive();
+   if(batch.root&&batch.root!==args.id)throw Error("Unexpected provider identity");
+   graph.ingest(batch);
+   return {id:args.id,...createCommands(graph).execute("nexus_connections",{id:args.id}),remaining,providerPartial:!!batch.truncated};
+  }
+  throw Error("Unknown discovery command");
  }
  return {execute};
 }

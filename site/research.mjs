@@ -40,7 +40,8 @@ export function citationRecord(v){
 }
 export function privateRelation(v){
  if(!v||isLocalId(v.from)||isLocalId(v.to)||typeof v.id!=="string"||!/^proposal-[a-z0-9-]{1,80}$/.test(v.id)||!id(v.from)||!id(v.to)||v.from===v.to||!PRIVATE_PREDICATES.includes(v.predicate)||!string(v.reason,2000).trim())return null;
- return {id:v.id,from:v.from,to:v.to,predicate:v.predicate,reason:string(v.reason,2000).trim(),created:date(v.created)};
+ const evidence=Array.isArray(v.evidence)?v.evidence.slice(0,6).filter(x=>x&&id(x.id)&&!isLocalId(x.id)).map(x=>({id:x.id,revision:string(x.revision,200),locator:string(x.locator,1000)})):[];
+ return {id:v.id,from:v.from,to:v.to,predicate:v.predicate,reason:string(v.reason,2000).trim(),created:date(v.created),...(evidence.length?{evidence,attribution:string(v.attribution,200)||"Private research workspace"}:{})};
 }
 export function putRelation(local,v){
  const relation=privateRelation(v);if(!relation)throw Error("Select two different nodes, a relationship and a reason.");

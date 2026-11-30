@@ -143,7 +143,7 @@ export function makeGraph(data){
  function setPrivateRelations(values){
   proposals=(Array.isArray(values)?values:[]).slice(0,100).map(privateRelation).filter(Boolean);
   for(const e of [...edges.values()])if(e.origin==="private"){edges.delete(e.id);for(const id of new Set([e.from,e.to]))adj.set(id,adj.get(id).filter(v=>v.id!==e.id))}
-  for(const p of proposals)if(nodes.has(p.from)&&nodes.has(p.to))edge(p.from,p.to,"private-proposal",{origin:"private",predicate:p.predicate,source:p.reason,attribution:"Private research workspace",status:"unreviewed proposal",statementId:p.id,privateId:p.id});
+  for(const p of proposals)if(nodes.has(p.from)&&nodes.has(p.to))edge(p.from,p.to,"private-proposal",{origin:"private",predicate:p.predicate,source:p.reason,attribution:p.attribution||"Private research workspace",status:"unreviewed proposal",statementId:p.id,privateId:p.id,evidence:p.evidence||[]});
  }
  const inScope=(id,historical=true)=>{
   const n=nodes.get(id);if(!n)return false;if(historical)return true;
