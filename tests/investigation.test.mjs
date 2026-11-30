@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope} from "../site/commands.mjs";
-import {normalizeResearch,putRelation,decodeResearch} from "../site/research.mjs";
+import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
 import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
@@ -140,4 +140,17 @@ test("selected public context reuses existing inspection and rejects private IDs
  for(const contextId of [b.root,"missing",{},id+"\n"])await assert.rejects(investigate({graph:g,model:deterministicModel(),goal:"Question",contextId}),/unavailable/);
  let received;await investigate({graph:g,goal:"What is this?",contextId:id,model:{label:"Fixture",next:async v=>{received=v.contextId;return {name:"nexus_finish",args:{finding:"No inspected sources.",citations:[]}}}}});
  assert.equal(received,id);
+});
+
+test("follow-up lineage preserves accepted findings and survives export/import",()=>{
+ const source={id:"urrt-archive-01",label:"Original",revision:"urrt-archive-01",locator:"Original source"};
+ const parent={id:"finding-parent",goal:"Original question",finding:"Original finding",model:"Fixture",sources:[source]};
+ const child={...parent,id:"finding-child",goal:"Follow-up question",finding:"Fresh finding",parentId:parent.id};
+ const root=addFinding(normalizeResearch({}),parent);
+ const next=addFinding(root,child);assert.equal(next.findings.length,2);assert.equal(next.findings[0].parentId,parent.id);assert.equal(next.findings[1].finding,parent.finding);
+ assert.throws(()=>addFinding(next,parent),/identity/);
+ assert.throws(()=>addFinding(root,{...child,parentId:"finding-missing"}),/unavailable/);
+ assert.throws(()=>addFinding(root,{...child,parentId:child.id}),/requires/);
+ const restored=decodeResearch(JSON.stringify({format:"nexus-research-v4",...next}));assert.deepEqual(restored.findings,next.findings);
+ const removed=normalizeResearch({...next,findings:[child]});assert.equal(removed.findings[0].parentId,parent.id);
 });

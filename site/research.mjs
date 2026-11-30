@@ -48,14 +48,18 @@ export function putRelation(local,v){
  if(local.relations.length>=MAX_RELATIONS&&!local.relations.some(x=>x.id===relation.id))throw Error("Private relationship limit reached.");
  return normalizeResearch({...local,relations:[relation,...local.relations.filter(x=>x.id!==relation.id)]});
 }
+const findingId=v=>typeof v==="string"&&/^finding-[a-z0-9-]{1,80}$/.test(v);
 export function findingRecord(v){
- if(!v||typeof v.id!=="string"||!/^finding-[a-z0-9-]{1,80}$/.test(v.id)||!string(v.goal,500).trim()||!string(v.finding,3000).trim()||!string(v.model,200)||!Array.isArray(v.sources)||!v.sources.length||v.sources.length>12||v.sources.some(s=>!s||!id(s.id)||isLocalId(s.id)))return null;
+ if(!v||!findingId(v.id)||!string(v.goal,500).trim()||!string(v.finding,3000).trim()||!string(v.model,200)||!Array.isArray(v.sources)||!v.sources.length||v.sources.length>12||v.sources.some(s=>!s||!id(s.id)||isLocalId(s.id)))return null;
+ if(v.parentId!=null&&(!findingId(v.parentId)||v.parentId===v.id))return null;
  const sources=v.sources.map(s=>({id:s.id,label:string(s.label,180),revision:string(s.revision,200),locator:string(s.locator,1000)}));
- return {id:v.id,goal:string(v.goal,500),finding:string(v.finding,3000),model:string(v.model,200),mode:string(v.mode,40),created:date(v.created),sources,status:"unreviewed"};
+ return {id:v.id,goal:string(v.goal,500),finding:string(v.finding,3000),model:string(v.model,200),mode:string(v.mode,40),created:date(v.created),sources,status:"unreviewed",...(v.parentId?{parentId:v.parentId}:{})};
 }
 export function addFinding(local,v){
  const finding=findingRecord(v);if(!finding)throw Error("A finding requires inspected public sources");
- if(local.findings.length>=20&&!local.findings.some(f=>f.id===finding.id))throw Error("Finding limit reached; export or remove an existing finding.");
+ if(local.findings.some(f=>f.id===finding.id))throw Error("Finding identity already exists");
+ if(finding.parentId&&!local.findings.some(f=>f.id===finding.parentId))throw Error("Parent finding unavailable");
+ if(local.findings.length>=20)throw Error("Finding limit reached; export or remove an existing finding.");
  return normalizeResearch({...local,findings:[finding,...local.findings.filter(f=>f.id!==finding.id)]});
 }
 export function normalizeResearch(v){
