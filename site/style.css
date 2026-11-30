@@ -21,3 +21,5 @@
 .proposal-dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;width:min(560px,92vw);max-height:90vh;padding:18px}.proposal-dialog::backdrop{background:#0009}.proposal-dialog textarea{min-height:110px;width:100%;resize:vertical}.proposal-dialog .field{font-size:13px}
 
 .scope-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;color:var(--accent);font-size:12px}.scope-bar span{max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.media-player{display:block;width:100%;max-height:70vh;background:#0b0e18} .media-player:is(audio){min-height:54px}.sheet>button{margin:4px 5px 4px 0}

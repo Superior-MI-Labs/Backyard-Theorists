@@ -163,6 +163,42 @@ try{
  await page.getByRole("button",{name:"Remove proposal",exact:true}).click();
  assert.equal(await page.getByRole("button",{name:"Remove proposal",exact:true}).count(),0);
  await page.getByRole("button",{name:"Nexus",exact:true}).first().click();
+ // Local resource selection uses synthetic files only; never uploads them.
+ const privateRequests=[];const track=req=>{if(!req.url().startsWith(origin)&&!req.url().startsWith("blob:")&&!req.url().startsWith("data:"))privateRequests.push(req.url())};page.on("request",track);
+ await page.getByRole("button",{name:"Local files",exact:true}).first().click();
+ await page.locator('input[aria-label="Select local files"]').setInputFiles([
+  {name:"private-fixture.html",mimeType:"text/html",buffer:Buffer.from('<script>window.__privateExecuted=true</script>')},
+  {name:"private-fixture.csv",mimeType:"text/csv",buffer:Buffer.from("name,value\nlocal,42\n")},
+  {name:"private-fixture.mp4",mimeType:"video/mp4",buffer:Buffer.from("synthetic playback fixture")}
+ ]);
+ await page.getByRole("button",{name:"Explore collection",exact:true}).click();
+ await page.locator('[data-node^="local:"]').first().waitFor();
+ assert.equal(await page.locator('[data-node^="local:"]').count(),4);
+ assert.ok(!page.url().includes("private-fixture"));
+ const html=page.locator('.graph-node[aria-label="Private file: private-fixture.html"]');
+ await html.locator("circle").nth(1).click();
+ assert.equal(await page.getByRole("button",{name:"Discover related knowledge",exact:true}).count(),0);
+ await page.getByRole("button",{name:"Open details",exact:true}).click();
+ await page.locator(".text-preview").waitFor();
+ assert.ok((await page.locator(".text-preview").innerText()).includes("window.__privateExecuted"));
+ assert.equal(await page.evaluate(()=>window.__privateExecuted),undefined);
+ await page.getByRole("button",{name:"Local files",exact:true}).first().click();
+ await page.getByRole("button",{name:"Explore collection",exact:true}).click();
+ await page.locator('.graph-node[aria-label="Private file: private-fixture.csv"]').locator("circle").nth(1).click();
+ await page.getByRole("button",{name:"Open details",exact:true}).click();await page.locator(".data-table").waitFor();
+ assert.ok((await page.locator(".data-table").innerText()).includes("42"));
+ await page.getByRole("button",{name:"Local files",exact:true}).first().click();
+ await page.getByRole("button",{name:"Explore collection",exact:true}).click();
+ await page.locator('.graph-node[aria-label="Private file: private-fixture.mp4"]').locator("circle").nth(1).click();
+ await page.getByRole("button",{name:"Open details",exact:true}).click();
+ assert.ok((await page.locator("video.media-player").getAttribute("src")).startsWith("blob:"));
+ assert.equal(await page.locator("video.media-player").getAttribute("controls"),"");
+ await page.getByRole("button",{name:"Local files",exact:true}).first().click();
+ await page.getByRole("button",{name:"Remove collection",exact:true}).click();
+ assert.equal(await page.getByRole("button",{name:"Explore collection",exact:true}).count(),0);
+ assert.ok(!(await page.evaluate(()=>localStorage.getItem("backyard-nexus-workspace-v1")||"")).includes("private-fixture"));
+ assert.deepEqual(privateRequests,[]);page.off("request",track);
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();
  await page.screenshot({path:"nexus-desktop.png"});
  await page.setViewportSize({width:390,height:844});await page.reload();await page.locator(".graph-node").first().waitFor();
  await page.getByRole("button",{name:"Toggle inspector",exact:true}).click();

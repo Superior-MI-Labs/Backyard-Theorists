@@ -1,5 +1,6 @@
 // Private notebook schema. Only IDs, view state and citation metadata are persisted.
 import {parseExternal} from "./providers.mjs";
+import {isLocalId,hasLocalState} from "./resources.mjs";
 const LIMIT=100, MAX_CANVASES=20, MAX_CITATIONS=100, MAX_RELATIONS=100;
 export const PRIVATE_PREDICATES=["Related hypothesis","Possible analogy","Potential support","Potential conflict","Proposed dependency","Research question"];
 const string=(v,n)=>typeof v==="string"?v.slice(0,n):"";
@@ -14,7 +15,7 @@ export function safeSourceUrl(v){
 }
 export function drillScope(v){
  if(!v||!id(v.root)||!(v.group===null||typeof v.group==="string"&&v.group.length<=500))return null;
- return {root:v.root,group:v.group};
+ return {root:v.root,group:v.group,...(v.direction==="outgoing"?{direction:"outgoing"}:{})};
 }
 export function canvasState(v={},includeDrill=true){
  if(!v||typeof v!=="object")v={};
@@ -23,8 +24,8 @@ export function canvasState(v={},includeDrill=true){
  return {view:"graph",focus:id(v.focus)?v.focus:null,selected:id(v.selected)?v.selected:null,edge:null,tab:null,compare:null,
  visible:ids(v.visible),expanded:ids(v.expanded),preview:id(v.preview)?v.preview:null,trail:ids(v.trail),positions,
  multi:ids(v.multi),hidden:ids(v.hidden),hiddenEdges:Array.isArray(v.hiddenEdges)?[...new Set(v.hiddenEdges.filter(x=>typeof x==="string"&&x.length<=4000))].slice(0,2000):[],spotlight:v.spotlight===true,query:string(v.query,120),category:string(v.category,80),
- collection:choice(v.collection,["","submission","foundation","external"],""),type:string(v.type,40),
- origin:choice(v.origin,["","explicit","structural","discovered","external","private"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera,scope:drillScope(v.scope),
+ collection:choice(v.collection,["","submission","foundation","external","local"],""),type:string(v.type,40),
+ origin:choice(v.origin,["","explicit","structural","discovered","external","private","local"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera,scope:drillScope(v.scope),
  drillStack:includeDrill&&Array.isArray(v.drillStack)?v.drillStack.slice(-8).filter(x=>x&&x.state&&typeof x.state==="object").map(x=>({label:string(x.label,180),state:canvasState(x.state,false)})):[]};
 }
 export function missingExternal(canvas,has){
@@ -33,12 +34,12 @@ export function missingExternal(canvas,has){
  return [...new Set(all.flatMap(s=>[s.focus,s.selected,s.preview,s.scope?.root,...s.visible,...s.expanded,...s.trail,...s.positions.map(p=>p[0])]).filter(v=>parseExternal(v)&&!has(v)))].slice(0,LIMIT);
 }
 export function citationRecord(v){
- if(!v||!id(v.id)||!string(v.title,180))return null;
+ if(!v||!id(v.id)||isLocalId(v.id)||!string(v.title,180))return null;
  const url=safeSourceUrl(v.url);if(!url)return null;
  return {id:v.id,title:string(v.title,180),url,credit:string(v.credit,500),license:string(v.license,500),revision:string(v.revision,200),retrieved:date(v.retrieved),locator:string(v.locator,500),context:string(v.context,500)};
 }
 export function privateRelation(v){
- if(!v||typeof v.id!=="string"||!/^proposal-[a-z0-9-]{1,80}$/.test(v.id)||!id(v.from)||!id(v.to)||v.from===v.to||!PRIVATE_PREDICATES.includes(v.predicate)||!string(v.reason,2000).trim())return null;
+ if(!v||isLocalId(v.from)||isLocalId(v.to)||typeof v.id!=="string"||!/^proposal-[a-z0-9-]{1,80}$/.test(v.id)||!id(v.from)||!id(v.to)||v.from===v.to||!PRIVATE_PREDICATES.includes(v.predicate)||!string(v.reason,2000).trim())return null;
  return {id:v.id,from:v.from,to:v.to,predicate:v.predicate,reason:string(v.reason,2000).trim(),created:date(v.created)};
 }
 export function putRelation(local,v){
@@ -48,12 +49,13 @@ export function putRelation(local,v){
 }
 export function normalizeResearch(v){
  if(!v||typeof v!=="object")v={};
- const canvases=Array.isArray(v.canvases)?v.canvases.slice(0,MAX_CANVASES).filter(c=>c&&typeof c.name==="string"&&c.name.trim()&&c.state&&typeof c.state==="object").map(c=>({name:string(c.name.trim(),80),saved:date(c.saved),state:canvasState(c.state)})):[];
+ const canvases=Array.isArray(v.canvases)?v.canvases.slice(0,MAX_CANVASES).filter(c=>c&&typeof c.name==="string"&&c.name.trim()&&c.state&&typeof c.state==="object"&&!hasLocalState(c.state)).map(c=>({name:string(c.name.trim(),80),saved:date(c.saved),state:canvasState(c.state)})):[];
  const citations=Array.isArray(v.citations)?v.citations.slice(0,MAX_CITATIONS).map(citationRecord).filter(Boolean):[];
  const relations=Array.isArray(v.relations)?v.relations.slice(0,MAX_RELATIONS).map(privateRelation).filter(Boolean):[];
- return {relations:[...new Map(relations.map(x=>[x.id,x])).values()],pins:ids(v.pins),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
+ return {relations:[...new Map(relations.map(x=>[x.id,x])).values()],pins:ids(v.pins).filter(x=>!isLocalId(x)),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
 }
 export function saveCanvas(local,name,state,now=new Date().toISOString()){
+ if(hasLocalState(state))throw Error("Local-file canvases are session-only. Remove local resources from the canvas before saving.");
  const title=string(name,80).trim();if(!title)throw Error("Enter a canvas name");
  const item={name:title,saved:now,state:canvasState(state)};
  return normalizeResearch({...local,canvases:[item,...local.canvases.filter(c=>c.name!==title)].slice(0,MAX_CANVASES)});
