@@ -11,10 +11,10 @@ function cosine(a,b){if(a.length!==b.length)throw Error("Embedding dimensions ch
 export function createSemanticIndex(graph){
  const entries=new Map();let identity="",dimension=0,busy=false;
  const active=signal=>{if(signal?.aborted)throw Error("Semantic operation cancelled")};
- const current=()=>[...graph.nodes.values()].filter(n=>semanticText(n)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,LIMIT);
- const prune=()=>{const allowed=new Map(current().map(n=>[n.id,semanticText(n)]));for(const [id,e] of entries)if(allowed.get(id)!==e.text)entries.delete(id);return allowed};
+ const current=()=>[...graph.nodes.values()].filter(n=>semanticText(n)).sort((a,b)=>a.id.localeCompare(b.id));
+ const prune=()=>{const allowed=new Map(current().slice(0,LIMIT).map(n=>[n.id,semanticText(n)]));for(const [id,e] of entries)if(allowed.get(id)!==e.text)entries.delete(id);return allowed};
  function clear(){if(busy)throw Error("Semantic operation in progress");entries.clear();identity="";dimension=0}
- function status(){const eligible=prune();return {indexed:entries.size,eligible:eligible.size,cap:LIMIT,identity}}
+ function status(){const eligible=prune();return {indexed:entries.size,eligible:eligible.size,total:current().length,cap:LIMIT,identity}}
  async function update(model,{signal,onProgress=()=>{}}={}){
   if(busy)throw Error("Semantic operation in progress");busy=true;
   try{

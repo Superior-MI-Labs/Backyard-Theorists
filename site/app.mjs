@@ -645,16 +645,16 @@ let semantic=null,semanticUI={tag:"",query:"",results:[],controller:null,message
 function exploreInvestigationNodes(ids){
  const visible=[...new Set(ids)].filter(id=>publicNode(graph.nodes.get(id))).slice(0,LIMIT);
  if(!visible.length){$("status").textContent="No referenced public resources are currently loaded.";return}
- change({...defaults(),view:"graph",visible,selected:visible[0],focus:visible[0],expanded:[],historical:true,spotlight:false});
+ change({...defaults(),view:"graph",visible,selected:visible[0],focus:visible[0],expanded:[],hidden:local.pins.filter(id=>!visible.includes(id)),historical:true,spotlight:false});
 }
 function renderSemantic(parent){
  const block=el("details");block.open=true;block.append(el("summary","Semantic discovery"));
  if(!ollamaEnabled()){block.append(note("Semantic embeddings require a trusted loopback Nexus instance with a local Ollama embedding model. Ordinary search remains available on this site."));parent.append(block);return}
  if(!semantic)semantic=createSemanticIndex(graph);
  const tag=el("input"),query=el("input"),status=el("p","","muted");
- tag.value=semanticUI.tag;tag.placeholder="Installed embedding model tag";tag.setAttribute("aria-label","Embedding model tag");tag.disabled=!!semanticUI.controller;tag.oninput=()=>{semanticUI.tag=tag.value;semanticUI.results=[]};
+ tag.value=semanticUI.tag;tag.placeholder="Installed embedding model tag";tag.setAttribute("aria-label","Embedding model tag");tag.disabled=!!semanticUI.controller;tag.oninput=()=>{semanticUI.tag=tag.value;semanticUI.results=[];for(const row of block.querySelectorAll(".semantic-candidate"))row.remove()};
  query.value=semanticUI.query;query.placeholder="Public meaning-based query";query.maxLength=500;query.setAttribute("aria-label","Semantic query");query.disabled=!!semanticUI.controller;query.oninput=()=>semanticUI.query=query.value;
- const report=()=>{const v=semantic.status();status.textContent=v.indexed+" / "+v.eligible+" public resources indexed · session only. "+semanticUI.message};
+ const report=()=>{const v=semantic.status();status.textContent=v.indexed+" / "+v.eligible+" public resources indexed"+(v.total>v.eligible?" (first "+v.cap+" of "+v.total+" eligible)":"")+" · session only. "+semanticUI.message};
  const run=async kind=>{
   if(semanticUI.controller)return;
   try{
@@ -671,8 +671,8 @@ function renderSemantic(parent){
  const build=button("Update semantic index",()=>run("index")),search=button("Semantic search",()=>run("search")),cancel=button("Cancel semantic operation",()=>semanticUI.controller?.abort()),clear=button("Clear semantic index",()=>{semantic.clear();semanticUI.results=[];semanticUI.message="Index cleared.";renderInvestigation()});
  build.disabled=search.disabled=clear.disabled=!!semanticUI.controller;cancel.disabled=!semanticUI.controller;
  block.append(note("Optional local embeddings over public descriptions only. Up to 64 new or changed resources per update, 512 total. Similarity is a retrieval signal, not truth or support."),tag,build,clear,query,search,cancel,status);report();
- for(const hit of semanticUI.results){const n=graph.nodes.get(hit.id);if(publicNode(n)){const card=el("div",null,"card");card.append(nodeRow(n,()=>openDetail(n.id)),el("small","Cosine similarity "+hit.similarity.toFixed(3)));block.append(card)}}
- if(semanticUI.results.length)block.append(button("Explore semantic candidates",()=>exploreInvestigationNodes(semanticUI.results.map(x=>x.id))));
+ for(const hit of semanticUI.results){const n=graph.nodes.get(hit.id);if(publicNode(n)){const card=el("div",null,"card semantic-candidate");card.append(nodeRow(n,()=>openDetail(n.id)),el("small","Cosine similarity "+hit.similarity.toFixed(3)));block.append(card)}}
+ if(semanticUI.results.length)block.append(button("Explore semantic candidates",()=>exploreInvestigationNodes(semanticUI.results.map(x=>x.id)),"semantic-candidate"));
  parent.append(block)
 }
 let investigation={goal:"",model:"deterministic",tag:"",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};

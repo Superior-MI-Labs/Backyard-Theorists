@@ -16,7 +16,7 @@ export async function localModelRequest(path,{body,signal,fetcher=globalThis.fet
 export function localEmbeddingModel(tag,{fetcher=globalThis.fetch}={}){
  const model=modelTag(tag),request=(path,body,signal)=>localModelRequest(path,{body,signal,fetcher,limit:2*1024*1024});
  return {label:"Ollama · "+model,
- async identity(signal){const v=await request("/api/tags",undefined,signal),name=model.includes(":")?model:model+":latest",entry=v.models?.find(x=>x.name===model||x.name===name);
+ async identity(signal){const v=await request("/api/tags",undefined,signal),name=model.includes(":")?model:model+":latest",entry=Array.isArray(v.models)?v.models.find(x=>x?.name===model)||v.models.find(x=>x?.name===name):null;
   if(!entry||typeof entry.digest!=="string"||!/^(?:sha256:)?[a-f0-9]{64}$/i.test(entry.digest))throw Error("Installed model digest unavailable");return model+":"+entry.digest;
  },
  async embed(input,signal){if(!Array.isArray(input)||!input.length||input.length>8||input.some(s=>typeof s!=="string"||s.length>2000))throw Error("Embedding input exceeds limit");
