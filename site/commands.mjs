@@ -13,7 +13,7 @@ const schemas={
 };
 export const COMMAND_VERSION="1.0";
 export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"function",function:{name,description:s.description,parameters:{type:"object",properties:s.properties,required:s.required,additionalProperties:false}}}));
-const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||""),160)});
+const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||(n.type==="source"?n.source?.edition:"")||""),160)});
 function inspect(n){
  const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
  return {...summary(n),description:clip(n.description,1400),source,...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};

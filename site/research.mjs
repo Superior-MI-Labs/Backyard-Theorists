@@ -48,12 +48,23 @@ export function putRelation(local,v){
  if(local.relations.length>=MAX_RELATIONS&&!local.relations.some(x=>x.id===relation.id))throw Error("Private relationship limit reached.");
  return normalizeResearch({...local,relations:[relation,...local.relations.filter(x=>x.id!==relation.id)]});
 }
+export function findingRecord(v){
+ if(!v||typeof v.id!=="string"||!/^finding-[a-z0-9-]{1,80}$/.test(v.id)||!string(v.goal,500).trim()||!string(v.finding,3000).trim()||!string(v.model,200)||!Array.isArray(v.sources)||!v.sources.length||v.sources.length>12||v.sources.some(s=>!s||!id(s.id)||isLocalId(s.id)))return null;
+ const sources=v.sources.map(s=>({id:s.id,label:string(s.label,180),revision:string(s.revision,200),locator:string(s.locator,1000)}));
+ return {id:v.id,goal:string(v.goal,500),finding:string(v.finding,3000),model:string(v.model,200),created:date(v.created),sources,status:"unreviewed"};
+}
+export function addFinding(local,v){
+ const finding=findingRecord(v);if(!finding)throw Error("A finding requires inspected public sources");
+ if(local.findings.length>=20&&!local.findings.some(f=>f.id===finding.id))throw Error("Finding limit reached; export or remove an existing finding.");
+ return normalizeResearch({...local,findings:[finding,...local.findings.filter(f=>f.id!==finding.id)]});
+}
 export function normalizeResearch(v){
  if(!v||typeof v!=="object")v={};
  const canvases=Array.isArray(v.canvases)?v.canvases.slice(0,MAX_CANVASES).filter(c=>c&&typeof c.name==="string"&&c.name.trim()&&c.state&&typeof c.state==="object"&&!hasLocalState(c.state)).map(c=>({name:string(c.name.trim(),80),saved:date(c.saved),state:canvasState(c.state)})):[];
  const citations=Array.isArray(v.citations)?v.citations.slice(0,MAX_CITATIONS).map(citationRecord).filter(Boolean):[];
  const relations=Array.isArray(v.relations)?v.relations.slice(0,MAX_RELATIONS).map(privateRelation).filter(Boolean):[];
- return {relations:[...new Map(relations.map(x=>[x.id,x])).values()],pins:ids(v.pins).filter(x=>!isLocalId(x)),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
+ const findings=Array.isArray(v.findings)?v.findings.slice(0,20).map(findingRecord).filter(Boolean):[];
+ return {findings:[...new Map(findings.map(x=>[x.id,x])).values()],relations:[...new Map(relations.map(x=>[x.id,x])).values()],pins:ids(v.pins).filter(x=>!isLocalId(x)),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
 }
 export function saveCanvas(local,name,state,now=new Date().toISOString()){
  if(hasLocalState(state))throw Error("Local-file canvases are session-only. Remove local resources from the canvas before saving.");
@@ -67,7 +78,7 @@ export function addCitation(local,value){
 }
 export function decodeResearch(text){
  if(typeof text!=="string"||text.length>1000000)throw Error("Research file too large");
- const v=JSON.parse(text);if(!["backyard-research-v1","nexus-research-v2","nexus-research-v3"].includes(v?.format)||!Array.isArray(v.pins)||typeof v.notes!=="string")throw Error("Unrecognized research file");
+ const v=JSON.parse(text);if(!["backyard-research-v1","nexus-research-v2","nexus-research-v3","nexus-research-v4"].includes(v?.format)||!Array.isArray(v.pins)||typeof v.notes!=="string")throw Error("Unrecognized research file");
  return normalizeResearch(v);
 }
 export function citationText(c){return [c.credit,c.title,c.context,c.revision?"Revision/edition: "+c.revision:"",c.locator?"Locator: "+c.locator:"",c.url,c.retrieved?"Retrieved "+c.retrieved:"",c.license].filter(Boolean).join(". ")}

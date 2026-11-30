@@ -3,10 +3,12 @@ import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {can} from "./capabilities.mjs";
 import {publicNode} from "./commands.mjs";
+import {createSemanticIndex} from "./semantic.mjs";
+import {localEmbeddingModel} from "./models.mjs";
 import {investigate,deterministicModel,ollamaModel,ollamaEnabled} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
-import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
+import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
 import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
@@ -426,7 +428,7 @@ function collectCitation(n){
  }catch(e){$("status").textContent=e.message}
 }
 function exportLocal(){
- const blob=new Blob([JSON.stringify({format:"nexus-research-v3",...local},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);
+ const blob=new Blob([JSON.stringify({format:"nexus-research-v4",...local},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);
  a.download="nexus-research.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)
 }
 function loadCanvas(c){
@@ -470,7 +472,7 @@ function renderNotes(){
  const t=el("textarea",null,"notes");t.value=local.notes;t.setAttribute("aria-label","Private research notes");t.placeholder="Questions, assumptions, observations and research directions…";const saved=el("p","","muted");t.oninput=()=>{local.notes=t.value.slice(0,200000);saved.textContent=saveLocal()?"Saved in this browser":"Storage unavailable; export before leaving"};
  const actions=el("div",null,"actions");actions.append(button("Export research JSON",exportLocal),button("Explore pins",showPinned),button("Find path between two pins",pathPinned));
  const importInput=el("input");importInput.type="file";importInput.accept=".json,application/json";importInput.setAttribute("aria-label","Import research JSON");importInput.hidden=true;actions.append(button("Import research JSON",()=>importInput.click()),importInput);
- importInput.onchange=async()=>{const file=importInput.files?.[0];if(!file)return;try{if(file.size>1000000)throw Error("Research file too large");const next=decodeResearch(await file.text());if(!confirm("Replace this browser's current private notes, pins, citations, proposals and saved canvases? Export first if needed."))return;local=next;graph.setPrivateRelations(local.relations);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}};
+ importInput.onchange=async()=>{const file=importInput.files?.[0];if(!file)return;try{if(file.size>1000000)throw Error("Research file too large");const next=decodeResearch(await file.text());if(!confirm("Replace this browser's current private notes, pins, citations, proposals, findings and saved canvases? Export first if needed."))return;local=next;graph.setPrivateRelations(local.relations);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}};
  s.append(t,saved,actions,heading("Saved canvases"));
  const name=el("input");name.placeholder="Name this exploration";name.maxLength=80;name.setAttribute("aria-label","Canvas name");
  const save=button("Save current canvas",()=>{try{const title=name.value.trim();if(local.canvases.some(c=>c.name===title)&&!confirm("Replace saved canvas "+title+"?"))return;local=saveCanvas(local,title,state);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}});
@@ -482,6 +484,11 @@ function renderNotes(){
   card.append(button("Remove canvas",()=>{local.canvases=local.canvases.filter(v=>v.name!==c.name);saveLocal();renderNotes()}));s.append(card)
  }
  if(!local.canvases.length)s.append(note("Save an exploration to retain its nodes, positions, camera, filters and expansion state. External data itself is not copied."));
+ s.append(heading("Accepted investigation findings"),note("Retained findings remain unreviewed. Source identities and inspected locators are preserved; external content is not mirrored."));
+ for(const f of local.findings){const card=el("div",null,"card");card.append(el("h3",f.goal),el("small",f.model+" · "+f.created+" · unreviewed"),el("p",f.finding));
+ for(const ref of f.sources){const n=graph.nodes.get(ref.id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(ref.id)));else card.append(el("p",ref.label||ref.id));card.append(el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")));
+ if(!n&&parseExternal(ref.id))card.append(button("Retrieve public reference",()=>{openDiscovery();discovery.recover=ref.id;renderDiscovery()}))}
+ card.append(button("Explore finding sources",()=>exploreInvestigationNodes(f.sources.map(s=>s.id))),button("Remove finding",()=>{local=normalizeResearch({...local,findings:local.findings.filter(v=>v.id!==f.id)});saveLocal();renderNotes()}));s.append(card)}
  s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
  for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
  c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"+(p.attribution?" · "+p.attribution:"")),el("p",p.reason));
@@ -634,6 +641,40 @@ function renderLocal(){
  }
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
 }
+let semantic=null,semanticUI={tag:"",query:"",results:[],controller:null,message:""};
+function exploreInvestigationNodes(ids){
+ const visible=[...new Set(ids)].filter(id=>publicNode(graph.nodes.get(id))).slice(0,LIMIT);
+ if(!visible.length){$("status").textContent="No referenced public resources are currently loaded.";return}
+ change({...defaults(),view:"graph",visible,selected:visible[0],focus:visible[0],expanded:[],hidden:local.pins.filter(id=>!visible.includes(id)),historical:true,spotlight:false});
+}
+function renderSemantic(parent){
+ const block=el("details");block.open=true;block.append(el("summary","Semantic discovery"));
+ if(!ollamaEnabled()){block.append(note("Semantic embeddings require a trusted loopback Nexus instance with a local Ollama embedding model. Ordinary search remains available on this site."));parent.append(block);return}
+ if(!semantic)semantic=createSemanticIndex(graph);
+ const tag=el("input"),query=el("input"),status=el("p","","muted");
+ tag.value=semanticUI.tag;tag.placeholder="Installed embedding model tag";tag.setAttribute("aria-label","Embedding model tag");tag.disabled=!!semanticUI.controller;tag.oninput=()=>{semanticUI.tag=tag.value;semanticUI.results=[];for(const row of block.querySelectorAll(".semantic-candidate"))row.remove()};
+ query.value=semanticUI.query;query.placeholder="Public meaning-based query";query.maxLength=500;query.setAttribute("aria-label","Semantic query");query.disabled=!!semanticUI.controller;query.oninput=()=>semanticUI.query=query.value;
+ const report=()=>{const v=semantic.status();status.textContent=v.indexed+" / "+v.eligible+" public resources indexed"+(v.total>v.eligible?" (first "+v.cap+" of "+v.total+" eligible)":"")+" · session only. "+semanticUI.message};
+ const run=async kind=>{
+  if(semanticUI.controller)return;
+  try{
+   const model=localEmbeddingModel(semanticUI.tag);
+   if(!confirm(kind==="index"?"Send bounded public graph descriptions to the local embedding model? No private resources are included.":"Send this public query to the local embedding model?"))return;
+   const controller=new AbortController();semanticUI.controller=controller;semanticUI.results=[];semanticUI.message="Working…";renderInvestigation();
+   const timeout=setTimeout(()=>controller.abort(),120000);
+   try{if(kind==="index"){const v=await semantic.update(model,{signal:controller.signal,onProgress:()=>{if(state.view==="investigate"){semanticUI.message="Indexing…";renderInvestigation()}}});semanticUI.message=v.added+" new or changed vectors."}
+   else{semanticUI.results=await semantic.search(model,semanticUI.query,{signal:controller.signal});semanticUI.message="Similarity candidates, not evidence."}}
+   finally{clearTimeout(timeout)}
+  }catch(e){semanticUI.message=semanticUI.controller?.signal.aborted?"Cancelled or timed out":e.message}
+  finally{semanticUI.controller=null;if(state.view==="investigate")renderInvestigation()}
+ };
+ const build=button("Update semantic index",()=>run("index")),search=button("Semantic search",()=>run("search")),cancel=button("Cancel semantic operation",()=>semanticUI.controller?.abort()),clear=button("Clear semantic index",()=>{semantic.clear();semanticUI.results=[];semanticUI.message="Index cleared.";renderInvestigation()});
+ build.disabled=search.disabled=clear.disabled=!!semanticUI.controller;cancel.disabled=!semanticUI.controller;
+ block.append(note("Optional local embeddings over public descriptions only. Up to 64 new or changed resources per update, 512 total. Similarity is a retrieval signal, not truth or support."),tag,build,clear,query,search,cancel,status);report();
+ for(const hit of semanticUI.results){const n=graph.nodes.get(hit.id);if(publicNode(n)){const card=el("div",null,"card semantic-candidate");card.append(nodeRow(n,()=>openDetail(n.id)),el("small","Cosine similarity "+hit.similarity.toFixed(3)));block.append(card)}}
+ if(semanticUI.results.length)block.append(button("Explore semantic candidates",()=>exploreInvestigationNodes(semanticUI.results.map(x=>x.id)),"semantic-candidate"));
+ parent.append(block)
+}
 let investigation={goal:"",model:"deterministic",tag:"",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
 function renderInvestigation(){
  const s=sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
@@ -658,6 +699,8 @@ function renderInvestigation(){
   }catch(e){investigation.controller=null;if(state.view==="investigate")status.textContent=e.message}
  },"primary");start.disabled=!!investigation.controller;
  const cancel=button("Cancel investigation",()=>investigation.controller?.abort());cancel.disabled=!investigation.controller;s.append(start,cancel,status,heading("Activity trail"));
+ const trailIds=investigation.trace.flatMap(e=>[e.result.node?.id,e.result.left?.id,e.result.right?.id,...(e.result.items||[]).map(v=>v.node?.id||v.id)]).filter(Boolean);
+ if(trailIds.length)s.append(button("Explore investigation graph",()=>exploreInvestigationNodes(trailIds)));
  for(const e of investigation.trace){const card=el("div",null,"card");card.append(el("h3",e.step+" · "+e.name),el("small",JSON.stringify(e.args)));
  const ids=[e.result.node?.id,e.result.left?.id,e.result.right?.id,...(e.result.items||[]).map(v=>v.node?.id||v.id)].filter(Boolean);
  for(const id of [...new Set(ids)].slice(0,20)){const n=graph.nodes.get(id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(id)))}
@@ -675,12 +718,11 @@ function renderInvestigation(){
  }
  if(result?.finding){s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
  for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
- const save=button(investigation.saved?"Accepted into notes":"Accept finding into private notes",()=>{
+ const save=button(investigation.saved?"Finding retained":"Accept finding into workspace",()=>{
   if(investigation.saved||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
-  const entry="\n\n[Unreviewed investigation · "+result.model+"]\n"+result.finding+"\nInspected resource IDs: "+result.citations.join(", ");
-  if(local.notes.length+entry.length>200000){status.textContent="Notes limit reached; export or shorten existing notes.";return}
-  local.notes+=entry;investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding added to private notes":"Finding in memory; storage unavailable";
+  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,created:new Date().toISOString(),sources:result.sources});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
  });save.disabled=investigation.saved||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
+ renderSemantic(s);
 }
 function render(){
  releasePreviews();closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";

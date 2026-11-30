@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,safeSourceUrl,putRelation,privateRelation} from "../site/research.mjs";
+import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,safeSourceUrl,putRelation,privateRelation,addFinding,findingRecord} from "../site/research.mjs";
 test("v1 notebook migrates without losing notes or pins",()=>{
  const v=decodeResearch(JSON.stringify({format:"backyard-research-v1",pins:["work:urrt"],notes:"Existing notes"}));
  assert.deepEqual(v.pins,["work:urrt"]);assert.equal(v.notes,"Existing notes");assert.deepEqual(v.citations,[]);assert.deepEqual(v.canvases,[]);
@@ -38,4 +38,16 @@ test("drilldown snapshots survive saved canvas export without recursive state",(
  assert.equal(s.scope.root,"external:wikidata:Q1");assert.deepEqual(s.drillStack[0].state.positions,frame.state.positions);assert.equal(s.drillStack[0].state.drillStack.length,0);
  assert.deepEqual(missingExternal(s,()=>false),["external:wikidata:Q1"]);
  assert.equal(canvasState({drillStack:Array(20).fill(frame)}).drillStack.length,8);
+});
+
+test("structured findings preserve inspected locators and legacy notebook content",()=>{
+ const f={id:"finding-fixture",goal:"Public question",finding:"Review the version.",model:"Fixture",created:"2026-11-29T00:00:00Z",sources:[{id:"urrt-archive-01",label:"Early version",revision:"urrt-archive-01",locator:"p. 1"}],status:"proven"};
+ const original=normalizeResearch({notes:"Existing notes",pins:["work:urrt"]}),next=addFinding(original,f);
+ assert.equal(next.findings[0].status,"unreviewed");assert.equal(next.notes,original.notes);assert.deepEqual(next.pins,original.pins);
+ assert.deepEqual(decodeResearch(JSON.stringify({format:"nexus-research-v4",...next})),next);
+ assert.deepEqual(decodeResearch(JSON.stringify({format:"nexus-research-v3",notes:"Old notes",pins:[]})).findings,[]);
+ assert.equal(findingRecord({...f,sources:[{id:"local:12345678-1234-4234-8234-123456789abc:1"}]}),null);
+ assert.throws(()=>addFinding(original,{...f,sources:[]}));
+ let full=original;for(let i=0;i<20;i++)full=addFinding(full,{...f,id:"finding-"+i});
+ assert.throws(()=>addFinding(full,f),/limit/);assert.equal(addFinding(full,{...f,id:"finding-0"}).findings.length,20);
 });
