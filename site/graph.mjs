@@ -1,5 +1,5 @@
 // Read-only projection of canonical records plus ephemeral provider neighborhoods.
-import {parseExternal} from "./providers.mjs";
+import {parseExternal,retrievedExcerpt} from "./providers.mjs";
 import {privateRelation} from "./research.mjs";
 import {isLocalId,LOCAL_LIMIT} from "./resources.mjs";
 import {derivedKind} from "./derived-content.mjs";
@@ -77,7 +77,7 @@ export function makeGraph(data){
   for(const c of r.citations||[]){const s=nodes.get(sourceId(c.source_id));if(!s)throw Error("Missing source "+c.source_id);if(!s.versions.includes(r.id))s.versions.push(r.id);edge(c.target,s.id,"citation",{source:c.locator,attribution:s.source.credit})}
  }
  const index=new Map(),sectionIndex=createSectionIndex();
- const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,n.type==="local-section"?n.text:null,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
+ const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,n.type==="local-section"?n.text:null,retrievedExcerpt(n)?.text,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
  for(const n of nodes.values())reindex(n);
  function ingest(batch){
   const incoming=new Map();

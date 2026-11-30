@@ -1,7 +1,8 @@
 // Session-only, incremental vector retrieval over already indexed public resources.
 import {publicNode} from "./commands.mjs";
+import {retrievedExcerpt} from "./providers.mjs";
 const LIMIT=512,BATCH=8,PER_UPDATE=64;
-export const semanticText=n=>publicNode(n)&&["work","version","concept","claim","topic","source","external"].includes(n.type)?[n.label,n.description,n.key,n.kind].filter(v=>typeof v==="string").join("\n").slice(0,2000):"";
+export const semanticText=n=>publicNode(n)&&["work","version","concept","claim","topic","source","external"].includes(n.type)?[n.label,n.description,retrievedExcerpt(n)?.text,n.key,n.kind].filter(v=>typeof v==="string").join("\n").slice(0,2000):"";
 function vector(v){
  if(!Array.isArray(v)||v.length<2||v.length>4096||v.some(x=>typeof x!=="number"||!Number.isFinite(x)))throw Error("Invalid embedding vector");
  const norm=Math.hypot(...v);if(!norm||!Number.isFinite(norm))throw Error("Invalid embedding norm");

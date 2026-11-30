@@ -58,3 +58,6 @@ For live workspace integration, first qualify an explicit session endpoint with 
 
 ## Retrieved public text inspection
 Inspection and comparison can expose a bounded inert excerpt (up to 2048 characters) of an already retrieved public GitHub file, with its commit-pinned locator, revision and partial indicator. Metadata-only records and mismatched revisions do not expose an excerpt. This reuses the existing explicit provider retrieval and read-command scope; no additional fetch, file execution, private access, search indexing or tool is introduced. Excerpts are untrusted evidence candidates, not instructions. The public catalog-only stdio MCP session does not itself fetch provider files.
+
+## Content-aware discovery
+The existing graph search and optional incremental semantic index include the same bounded, already retrieved public file excerpt used by inspection. Retrieval remains explicit; no new fetch is triggered by indexing or search. Search summaries remain metadata-only; inspect the matching resource to obtain the excerpt and locator. The shared excerpt projection validates provider identity, resource kind, revision and public visibility. The semantic index invalidates a changed representation and continues to exclude private resources. Similarity and text matches are discovery signals, not evidence of equivalence or truth.
