@@ -35,7 +35,7 @@ export function makeGraph(data){
  const node=(n)=>{if(!nodes.has(n.id)){nodes.set(n.id,n);adj.set(n.id,[])}return nodes.get(n.id)};
  const edge=(from,to,type,details={})=>{
   if(!nodes.has(from)||!nodes.has(to))throw Error("Unresolved graph endpoint: "+from+" / "+to);
-  const id=JSON.stringify([from,to,type,details.source||"",details.attribution||"",details.status||"",details.predicate||"",details.statementId||""]);
+  const id=details.origin==="private"?JSON.stringify(["private",details.statementId]):JSON.stringify([from,to,type,details.source||"",details.attribution||"",details.status||"",details.predicate||"",details.statementId||""]);
   if(edges.has(id))return;
   const e={id,from,to,type,origin:REL[type]?.origin||"explicit",...details};edges.set(id,e);adj.get(from).push(e);if(from!==to)adj.get(to).push(e);
  };

@@ -12,7 +12,7 @@ const wiki=(base,params)=>base+"?"+new URLSearchParams({format:"json",formatvers
 const wd="https://www.wikidata.org/w/api.php";
 const crossref="https://api.crossref.org/works",tvmaze="https://api.tvmaze.com";
 const gbif="https://api.gbif.org/v1/species",epmc="https://www.ebi.ac.uk/europepmc/webservices/rest",openlibrary="https://openlibrary.org";
-const epmcKey=k=>/^[A-Z]{2,5}\/[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(k);
+const epmcKey=k=>/^[A-Z]{2,5}\/[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(k)&&!["undefined","null"].includes(k.split("/")[1]);
 const olKey=k=>/^works\/OL[1-9]\d*W$|^authors\/OL[1-9]\d*A$/.test(k);
 const doi=v=>typeof v==="string"&&v.length<=240&&/^10\.\d{4,9}\/[!-~]+$/.test(v)&&!/[?#\\%]/.test(v)&&!v.split("/").some(part=>part==="."||part==="..");
 const wikiMeta=(label,host,scope)=>({label,license:"CC BY-SA 4.0; see article history and site terms",scope,home:"https://"+host+"/",endpoint:"https://"+host+"/w/api.php",adapter:"mediawiki",valid:numericKey,source:key=>"https://"+host+"/?curid="+key,revisionSource:rev=>"https://"+host+"/?oldid="+encodeURIComponent(rev)});
@@ -214,7 +214,7 @@ export async function expandProvider(id){
   const v=await request(epmc+"/search?"+new URLSearchParams({query:'EXT_ID:"'+num+'" AND SRC:'+src,format:"json",resultType:"lite",pageSize:"5"}));
   const match=(v.resultList?.result||[]).find(n=>n.source===src&&String(n.id)===num);if(!match)throw Error("Article unavailable");
   const root=epmcNode(match),nodes=[root],edges=[];
-  if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference");nodes.push(n);edges.push(link(id,n.id,"Registered DOI",root.url))}
+  if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference; Crossref coverage not guaranteed");nodes.push(n);edges.push(link(id,n.id,"DOI cross-reference (Crossref lookup)",root.url))}
   // Europe PMC's references endpoint only exposes matched references for eligible articles.
   let partial=false;
   try{

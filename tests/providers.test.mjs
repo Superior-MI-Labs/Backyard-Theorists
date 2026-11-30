@@ -32,6 +32,22 @@ globalThis.fetch=async (url,options)=>{
   if(u.pathname==="/seasons/2")return response({id:2,number:1,_links:{show:{href:"https://api.tvmaze.com/shows/1",name:"Fixture show"}}});
   return response(show);
  }
+ if(u.hostname==="api.gbif.org"){
+  const v={key:100,canonicalName:"Fixture species",rank:"SPECIES",parentKey:101,genusKey:101,genus:"Fixture genus",datasetKey:"fixture-dataset",taxonomicStatus:"ACCEPTED"};
+  return response(u.pathname.endsWith("/search")?{results:[v]}:v);
+ }
+ if(u.hostname==="www.ebi.ac.uk"){
+  const v={source:"MED",id:"100",title:"Fixture life science",doi:"10.1234/fixture",pubYear:"2025",authorString:"Fixture A."};
+  if(u.pathname.endsWith("/references"))return response({hitCount:1,referenceList:{reference:[{source:"MED",id:"101",title:"Referenced paper"}]}});
+  return response({resultList:{result:[v]}});
+ }
+ if(u.hostname==="openlibrary.org"){
+  const v={key:"/works/OL100W",title:"Fixture book",authors:[{author:{key:"/authors/OL101A"}}]};
+  if(u.pathname==="/search.json")return response({docs:[v]});
+  if(u.pathname==="/authors/OL101A.json")return response({key:"/authors/OL101A",name:"Fixture author"});
+  if(u.pathname==="/authors/OL101A/works.json")return response({size:1,entries:[v]});
+  return response(v);
+ }
  if(u.hostname==="en.wikipedia.org"){
   const p={pageid:123,title:"Fixture article",extract:"An excerpt <script>inert</script>",lastrevid:456,pageprops:{wikibase_item:"Q1"}};
   if(u.searchParams.get("generator")==="links")return response({query:{pages:[{pageid:124,title:"Linked article",lastrevid:457}]},continue:{gplcontinue:"x"}});
@@ -85,7 +101,20 @@ test("configuration-driven wiki variants and research and TV adapters preserve s
  assert.ok(batches[2].edges.some(e=>e.to==="external:crossref:10.1234/other"&&e.predicate.includes("Cites")));assert.equal(batches[2].truncated,true);
  assert.ok(batches[3].edges.some(e=>e.to==="external:tvmaze:season/2"));assert.ok((await expandProvider("external:tvmaze:season/2")).edges.some(e=>e.to===t.id));
  const graph=makeGraph({records:{},current:[],sources:{}});for(const batch of batches)graph.ingest(batch);
- assert.ok(graph.path(b.id,v.id));assert.equal(graph.nodes.get(c.id).assessment,undefined);assert.equal(Object.keys(PROVIDERS).length,7);
+ assert.ok(graph.path(b.id,v.id));assert.equal(graph.nodes.get(c.id).assessment,undefined);assert.equal(Object.keys(PROVIDERS).length,10);
  assert.equal(parseExternal("external:crossref:10.1234/../x"),null);assert.equal(parseExternal("external:tvmaze:show/../x"),null);assert.equal(parseExternal("external:wikibooks:1e2"),null);
  assert.ok(seen.filter(x=>x.u.hostname==="en.wikibooks.org").every(x=>!String(x.u.searchParams.get("prop")).includes("extracts")));
+});
+
+test("taxonomy, biomedical literature, and library metadata retain exact identities",async()=>{
+ const b=(await searchProvider("gbif","fixture"))[0],e=(await searchProvider("europepmc","fixture"))[0],l=(await searchProvider("openlibrary","fixture"))[0];
+ assert.equal(b.id,"external:gbif:100");assert.equal(e.id,"external:europepmc:MED/100");assert.equal(l.id,"external:openlibrary:works/OL100W");
+ const [gb,ep,ol]=await Promise.all([b,e,l].map(n=>expandProvider(n.id)));
+ assert.ok(gb.edges.some(x=>x.to==="external:gbif:101"&&x.predicate==="Genus"));assert.equal(gb.nodes[0].datasetKey,"fixture-dataset");
+ assert.ok(ep.edges.some(x=>x.to==="external:crossref:10.1234/fixture"));assert.ok(ep.edges.some(x=>x.to==="external:europepmc:MED/101"));
+ assert.ok(ol.edges.some(x=>x.to==="external:openlibrary:authors/OL101A"));
+ const author=await expandProvider("external:openlibrary:authors/OL101A");assert.ok(author.edges.some(x=>x.to===l.id));
+ assert.equal(parseExternal("external:openlibrary:works/../x"),null);assert.equal(parseExternal("external:europepmc:MED/undefined"),null);
+ const graph=makeGraph({records:{},current:[],sources:{}});for(const batch of [gb,ep,ol,author])graph.ingest(batch);
+ assert.equal(graph.nodes.get(e.id).assessment,undefined);assert.ok(graph.path(l.id,author.root));
 });
