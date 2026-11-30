@@ -19,3 +19,12 @@ export function resourceCapabilities(node){
  return caps;
 }
 export const can=(node,cap)=>resourceCapabilities(node).has(cap);
+
+// One allowlist for human navigation and reviewed AI proposals. These are local view operations, not provider actions.
+export const NAVIGATION=Object.freeze({
+ focus:"Approve graph focus",
+ expand:"Approve relationship expansion",
+ inspect:"Approve resource inspection",
+ drilldown:"Approve resource drilldown"
+});
+export const canNavigate=(node,kind)=>Object.hasOwn(NAVIGATION,kind)&&can(node,kind);

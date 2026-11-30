@@ -20,7 +20,7 @@ try{
   requests.push(data);
   if(data.messages[1]?.content==="Navigator fixture"){
    const id="urrt-archive-01",n=data.messages.length;
-   const call=n===2?{name:"nexus_inspect",arguments:{id}}:n===4?{name:"nexus_propose_focus",arguments:{id,reason:"Review the original version."}}:{name:"nexus_finish",arguments:{finding:"Navigator fixture finished.",citations:[id]}};
+   const call=n===2?{name:"nexus_inspect",arguments:{id}}:n===4?{name:"nexus_propose_navigation",arguments:{kind:"focus",id,reason:"Review the original version."}}:n===6?{name:"nexus_propose_navigation",arguments:{kind:"inspect",id,reason:"Read the details."}}:{name:"nexus_finish",arguments:{finding:"Navigator fixture finished.",citations:[id]}};
    return route.fulfill({json:{message:{role:"assistant",tool_calls:[{function:call}]},done:true},headers:{"access-control-allow-origin":new URL(origin).origin}});
   }
   const step=requests.length,a="foundation-particle-masses-2022#mass-ratio-value",b="urrt-archive-06#conjugation-no-go";
@@ -81,7 +81,10 @@ try{
  await page.getByRole("textbox",{name:"Investigation question"}).fill("Navigator fixture");
  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Start investigation",exact:true}).click();
  await page.getByText("Navigator fixture finished.",{exact:true}).waitFor();
- assert.ok(page.url().endsWith("#investigate"));assert.ok(requests.at(-1).tools.some(t=>t.function.name==="nexus_propose_focus"));
+ assert.ok(page.url().endsWith("#investigate"));assert.ok(requests.at(-1).tools.some(t=>t.function.name==="nexus_propose_navigation"));
+ await page.getByRole("button",{name:"Approve resource inspection",exact:true}).click();
+ assert.ok(!page.url().endsWith("#investigate"));
+ await page.getByRole("button",{name:"Investigations",exact:true}).first().click();
  await page.getByRole("button",{name:"Approve graph focus",exact:true}).click();
  await page.locator(".graph-node").first().waitFor();
  assert.ok(!page.url().endsWith("#investigate"));
