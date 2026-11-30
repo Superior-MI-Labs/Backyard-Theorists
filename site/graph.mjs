@@ -267,3 +267,20 @@ export function drillMembers(graph,scope,{historical=true,origin="",limit=LIMIT}
  }
  return [...ids];
 }
+
+export function directionalNode(positions,origin,direction){
+ const p=positions.get(origin),axes={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]},axis=Object.hasOwn(axes,direction)?axes[direction]:null;
+ if(!p||!axis||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ let best=null,score=Infinity;
+ for(const [id,q] of positions){if(id===origin||!Number.isFinite(q.x)||!Number.isFinite(q.y))continue;
+  const dx=q.x-p.x,dy=q.y-p.y,forward=dx*axis[0]+dy*axis[1],distance=Math.hypot(dx,dy);
+  if(forward<=0||!distance)continue;
+  const cost=distance*(1+2*(1-forward/distance));
+  if(cost<score||(cost===score&&(best===null||id<best))){best=id;score=cost}
+ }return best
+}
+// Preserve zoom while bringing the node and its label inside the camera.
+export function revealPoint(camera,p){
+ const [x,y,w,h]=camera,mx=Math.min(65,w/3),my=Math.min(70,h/3);
+ return [Math.min(Math.max(x,p.x-w+mx),p.x-mx),Math.min(Math.max(y,p.y-h+my),p.y-my),w,h]
+}
