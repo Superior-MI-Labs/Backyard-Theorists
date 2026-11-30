@@ -368,7 +368,7 @@ function renderGraph(){
  const more=button("More tools",()=>{graphToolsOpen=!graphToolsOpen;updateTools()});
  more.setAttribute("aria-controls",extra.id);
  function updateTools(){more.setAttribute("aria-expanded",String(graphToolsOpen));extra.hidden=!graphToolsOpen}
- const thumbToggle=button("Image thumbnails",()=>{showThumbnails=!showThumbnails;thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbnails.update(cam)});thumbToggle.setAttribute("aria-pressed",String(showThumbnails));
+ const thumbToggle=button("Image thumbnails",()=>{showThumbnails=!showThumbnails;thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbnails.update(cam)});thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbToggle.title="Show image thumbnails when zoomed in; distant views retain icons.";
  extra.append(thumbToggle,button("Pinned",showPinned),button("Find path",pathPinned),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
  updateTools();tools.append(minus,plus,fit,button("Home",reset),expand,collapseButton,clear,actions,more,extra);
  if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}

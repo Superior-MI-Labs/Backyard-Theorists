@@ -100,8 +100,18 @@ try{
  await page.getByRole("button",{name:"Fit",exact:true}).click();
  const imageNode=page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]'),overlay=page.getByRole("region",{name:"Graph resource preview"});
  const canvas=page.locator("#content"),beforeHover=await canvas.getAttribute("data-preview");
- await imageNode.focus();await page.keyboard.press("Shift+F");const thumbnail=imageNode.locator("image.node-thumbnail");await thumbnail.waitFor({state:"attached"});assert.ok((await thumbnail.getAttribute("href")).startsWith("blob:"));
- await page.getByRole("button",{name:"More tools",exact:true}).click();const thumbnailToggle=page.getByRole("button",{name:"Image thumbnails",exact:true});await thumbnailToggle.click();await thumbnail.waitFor({state:"detached"});await thumbnailToggle.click();await thumbnail.waitFor({state:"attached"});await page.getByRole("button",{name:"More tools",exact:true}).click();
+ // Opening More tools changes the graph's CSS height. Establish eligibility with it already open.
+ const moreTools=page.getByRole("button",{name:"More tools",exact:true});
+ await moreTools.click();assert.equal(await moreTools.getAttribute("aria-expanded"),"true");
+ await imageNode.focus();await page.keyboard.press("Shift+F");
+ const graphRoot=page.locator('svg[aria-label="Interactive knowledge graph"]'),scale=()=>graphRoot.evaluate(n=>n.getScreenCTM().a);
+ for(let i=0;i<8&&(await scale())<1.1;i++)await page.keyboard.press("+");
+ assert.ok((await scale())>=.9,"Thumbnail test must be at eligible zoom after toolbar resize");
+ const thumbnail=imageNode.locator("image.node-thumbnail");await thumbnail.waitFor({state:"attached"});assert.ok((await thumbnail.getAttribute("href")).startsWith("blob:"));
+ const thumbnailToggle=page.getByRole("button",{name:"Image thumbnails",exact:true});
+ await thumbnailToggle.click();assert.equal(await thumbnailToggle.getAttribute("aria-pressed"),"false");await thumbnail.waitFor({state:"detached"});
+ await thumbnailToggle.click();assert.equal(await thumbnailToggle.getAttribute("aria-pressed"),"true");assert.ok((await scale())>=.9);await thumbnail.waitFor({state:"attached"});
+ await moreTools.click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();
  await imageNode.locator("circle").nth(1).hover();await overlay.waitFor();assert.ok((await overlay.locator("img").getAttribute("src")).startsWith("blob:"));
  assert.equal(await canvas.getAttribute("data-preview"),beforeHover);assert.equal(await overlay.count(),1);
