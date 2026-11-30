@@ -645,7 +645,9 @@ function renderLiveAccount(parent){
  const panel=el("details");panel.append(el("summary","Live account metadata (local companion)"),note("Start the local companion with a Desktop OAuth client and confirm the exact account in the terminal. Pairing code stays in memory. Up to five explicit refreshes in 15 minutes; no message bodies, writes or automatic polling."));
  const code=el("input"),limit=el("input"),status=el("p",accountUI.message,"muted");code.type="password";code.autocomplete="off";code.value=accountUI.code;code.setAttribute("aria-label","Account pairing code");code.oninput=()=>accountUI.code=code.value;limit.type="number";limit.min="1";limit.max="20";limit.value=accountUI.limit;limit.setAttribute("aria-label","Account refresh limit");limit.oninput=()=>accountUI.limit=Number(limit.value);
  const run=async action=>{
-  if(accountUI.busy||!confirm(action==="refresh"?"Retrieve bounded metadata from the account confirmed in your terminal?":"Disconnect the paired account and remove its loaded collection?"))return;
+  if(accountUI.busy)return;
+  if(!accountUI.code.trim()){status.textContent="Enter the terminal pairing code.";return}
+  if(!confirm(action==="refresh"?"Retrieve bounded metadata from the account confirmed in your terminal?":"Disconnect the paired account and remove its loaded collection?"))return;
   accountUI.busy=true;code.disabled=limit.disabled=refresh.disabled=disconnect.disabled=true;const original=state,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
   try{const b=await accountAction(accountUI.code,action,accountUI.limit,{signal:controller.signal});
    if(action==="disconnect"){if(accountUI.collection)removeCollection(accountUI.collection);accountUI.code="";accountUI.message="Disconnected. Revoke Google consent separately if desired."}
@@ -661,7 +663,9 @@ function renderPrivateRun(parent){
  const panel=el("div",null,"card");panel.append(heading("Private local investigation"),note("Selected collection only. Indexed sections and metadata may be sent to a trusted local Ollama daemon. Disable cloud features and use a locally installed model. Nothing is retained, exported, sent to hosted providers or used for external actions."));
  const goal=el("textarea"),tag=el("input"),status=el("p",p.result?.status||"Ready","muted");goal.value=p.goal;goal.maxLength=500;goal.setAttribute("aria-label","Private investigation question");goal.oninput=()=>p.goal=goal.value;tag.value=p.tag;tag.setAttribute("aria-label","Private local model tag");tag.placeholder="Installed local model";tag.oninput=()=>p.tag=tag.value;
  const start=button("Start private investigation",async()=>{
-  if(p.controller||!confirm("Allow this local-only model to inspect metadata and indexed text in this selected collection? Verify your Ollama daemon is offline or has cloud features disabled."))return;
+  if(p.controller)return;
+  if(!p.goal.trim()||!p.tag.trim()){status.textContent="Enter a question and installed local model tag.";return}
+  if(!confirm("Allow this local-only model to inspect metadata and indexed text in this selected collection? Verify your Ollama daemon is offline or has cloud features disabled."))return;
   const controller=new AbortController();p.controller=controller;p.result=null;p.trace=[];renderLocal();
   try{p.result=await investigate({graph,model:ollamaModel(p.tag,{privateOnly:true}),goal:p.goal,scope:privateScope(graph,p.collection),mode:"researcher",signal:controller.signal,onEvent:e=>{p.trace.push(e);if(privateRun===p&&state.view==="local")renderLocal()}})}
   catch(e){p.result={status:e.message}}
@@ -676,14 +680,14 @@ function renderPrivateRun(parent){
 }
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
- s.append(note("Files and relative directory names remain in this browser session. They are not uploaded, indexed remotely or included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
+ s.append(note("Files and relative directory names remain in this browser session by default. Explicit local AI analysis sends selected content only to your configured local daemon. Private resources are not included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
  for(const directory of [false,true]){
   const input=el("input");input.type="file";input.multiple=true;input.hidden=true;if(directory)input.setAttribute("webkitdirectory","");
   input.setAttribute("aria-label",directory?"Select local directory":"Select local files");
   input.onchange=()=>{try{const batch=localCollection(input.files,{directory});graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent=batch.nodes.length+" private resource nodes added."}catch(e){$("status").textContent=e.message}finally{input.value=""}};
   s.append(button(directory?"Choose folder":"Choose files",()=>input.click()),input);
  }
- const connector=el("div");connector.append(heading("Private account metadata"),note("Local connector prototype: import explicitly exported Gmail or Drive metadata. No credentials or live account access in the browser. Use a loopback-hosted Nexus instance; do not upload private snapshots to public hosting."));
+ const connector=el("div");connector.append(heading("Private account metadata"),note("Import explicitly exported Gmail or Drive metadata, or pair with a locally authorized companion to refresh metadata. OAuth credentials remain outside the browser. Use a loopback-hosted Nexus instance; do not upload private snapshots to public hosting."));
  if(connectorImportEnabled()){const input=el("input");input.type="file";input.accept=".json,application/json";input.hidden=true;input.setAttribute("aria-label","Import private metadata snapshot");
  input.onchange=async()=>{const file=input.files?.[0];input.value="";if(!file)return;const original=state;try{const batch=await readSnapshot(file);if(state!==original)return;graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent="Private metadata imported: "+batch.nodes.length+" nodes."}catch(e){if(state===original)$("status").textContent=e.message}};
  connector.append(button("Import private metadata",()=>input.click()),input)}
@@ -692,7 +696,7 @@ function renderLocal(){
  s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
  for(const b of localSets.values()){
   const root=graph.nodes.get(b.root),card=el("div",null,"card");
-  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",(b.connector?"Imported account metadata":b.handles.size+" files")+" · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{removeCollection(b.collection);change({...defaults(),view:"local"})}));
+  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",(b.live?"Refreshed account metadata":b.connector?"Imported account metadata":b.handles.size+" files")+" · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{removeCollection(b.collection);change({...defaults(),view:"local"})}));
   if(ollamaEnabled())card.append(button("Investigate this collection locally",()=>{clearPrivateRun();privateRun={collection:b.collection,goal:"",tag:"",controller:null,trace:[],result:null};renderLocal()}));
   s.append(card)
  }

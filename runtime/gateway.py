@@ -229,7 +229,10 @@ def main():
         # Running as a module keeps one import path for the connector implementation.
         from runtime.connector import authorize, local_path, bounded
         from runtime.live_account import LiveAccount
-        creds, session, get = authorize(args.connector, local_path(args.client))
+        try:
+            creds, session, get = authorize(args.connector, local_path(args.client))
+        except Exception:
+            raise SystemExit("Connector authorization unavailable")
         try:
             profile = get("/gmail/v1/users/me/profile", {"fields":"emailAddress"}) if args.connector == "gmail" else get("/drive/v3/about", {"fields":"user(emailAddress)"}).get("user",{})
             address = profile.get("emailAddress")

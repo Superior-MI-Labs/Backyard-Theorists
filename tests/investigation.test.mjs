@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
-import {createCommands,commandTools,createDiscoveryCommands,discoveryTools} from "../site/commands.mjs";
+import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch} from "../site/research.mjs";
 import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
@@ -93,4 +93,20 @@ test("operating presets restrict actual tools and step budgets",async()=>{
  assert.equal(capped.trace.length,6);assert.equal(capped.status,"Step budget reached");
  await assert.rejects(investigate({graph:g,goal:"Public question",mode:"unrecognized",model:deterministicModel()}),/Unknown/);
  assert.throws(()=>hostedModel("groq","fixture"),/local Nexus/);
+});
+
+test("selected collection scope excludes public and other private collections and revoked nodes",async()=>{
+ const {g,b}=fixture(),other=localCollection([Object.assign(new Blob(["OTHER"]),{name:"OTHER.txt",lastModified:1})],{collection:"23456789-1234-4234-8234-123456789abc"});
+ g.ingestLocal(other);
+ const scope=privateScope(g,b.collection),c=createCommands(g,{scope});
+ assert.equal(scope.size,2);
+ assert.equal(c.execute("nexus_inspect",{id:b.nodes[1].id}).node.label,"PRIVATE_FILENAME.txt");
+ assert.equal(c.execute("nexus_search",{query:"OTHER"}).items.length,0);
+ assert.throws(()=>c.execute("nexus_inspect",{id:other.nodes[1].id}),/selected private/);
+ assert.throws(()=>c.execute("nexus_inspect",{id:"urrt-archive-01"}),/selected private/);
+ assert.throws(()=>c.execute("nexus_compare",{left:b.root,right:other.root}));
+ await assert.rejects(investigate({graph:g,scope,goal:"Private",model:deterministicModel()}),/local-only/);
+ g.removeLocal(b.collection);
+ assert.throws(()=>c.execute("nexus_inspect",{id:b.root}),/selected private/);
+ assert.equal(c.execute("nexus_search",{query:"PRIVATE"}).items.length,0);
 });
