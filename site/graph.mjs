@@ -1,5 +1,6 @@
 // Read-only projection of canonical records plus ephemeral provider neighborhoods.
 import {parseExternal} from "./providers.mjs";
+import {privateRelation} from "./research.mjs";
 export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
  author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
@@ -14,7 +15,7 @@ export const REL={
  supports:{color:"#54e6cf",label:"Supports"},contradicts:{color:"#f07889",label:"Contradicts"},
  extends:{color:"#ae95ff",label:"Extends"},"depends-on":{color:"#e8b866",label:"Depends on"},
  references:{color:"#65c8ef",label:"References"},"potential-equivalence":{color:"#a6aebf",label:"Potential equivalence"},
- related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"},"external-link":{color:"#93b2ff",label:"Provider relationship",origin:"external"}
+ related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"},"external-link":{color:"#93b2ff",label:"Provider relationship",origin:"external"},"private-proposal":{color:"#e6a5ff",label:"Private proposal",origin:"private"}
 };
 export const LENSES={
  Explorer:[],Research:["work","version","topic","concept","claim","material","source","external"],Learning:["topic","concept","claim","material","source","external"],
@@ -88,6 +89,13 @@ export function makeGraph(data){
   // A lightweight neighbor stub must not overwrite previously fetched details.
   for(const n of incoming.values()){const old=nodes.get(n.id);if(!old)node(n);else if(n.properties||!old.properties)Object.assign(old,n,{description:n.description||old.description,revision:n.revision||old.revision});reindex(nodes.get(n.id))}
   for(const e of links){const {from,to,type,...details}=e;edge(from,to,type,details)}
+  setPrivateRelations(proposals);
+ }
+ let proposals=[];
+ function setPrivateRelations(values){
+  proposals=(Array.isArray(values)?values:[]).slice(0,100).map(privateRelation).filter(Boolean);
+  for(const e of [...edges.values()])if(e.origin==="private"){edges.delete(e.id);for(const id of new Set([e.from,e.to]))adj.set(id,adj.get(id).filter(v=>v.id!==e.id))}
+  for(const p of proposals)if(nodes.has(p.from)&&nodes.has(p.to))edge(p.from,p.to,"private-proposal",{origin:"private",predicate:p.predicate,source:p.reason,attribution:"Private research workspace",status:"unreviewed proposal",statementId:p.id,privateId:p.id});
  }
  const inScope=(id,historical=true)=>{
   const n=nodes.get(id);if(!n)return false;if(historical)return true;
@@ -135,7 +143,7 @@ export function makeGraph(data){
   }
   return null;
  };
- return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest};
+ return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest,setPrivateRelations};
 }
 // Stable radial rings around the focus; bounded graph, no physics loop.
 export function layout(ids,focus){
@@ -182,4 +190,17 @@ export function previewLayout(committed,visible,focus,preview,previous=[],graph=
   out.set(id,found||{x:center.x+out.size*155,y:center.y});
  }
  return out;
+}
+
+ // Explicit layout only; ordinary preview always retains existing coordinates.
+export function groupedLayout(ids,graph){
+ const groups=new Map();
+ for(const id of ids){const n=graph.nodes.get(id);if(!n)continue;const key=n.type==="external"?"provider:"+n.provider:n.type;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(id)}
+ const points=new Map();let y=0;
+ for(const [key,items] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
+  const columns=Math.min(5,Math.max(1,Math.ceil(Math.sqrt(items.length))));
+  for(let i=0;i<items.length;i++)points.set(items[i],{x:(i%columns-(columns-1)/2)*205,y:y+Math.floor(i/columns)*135});
+  y+=Math.ceil(items.length/columns)*135+100;
+ }
+ return points;
 }

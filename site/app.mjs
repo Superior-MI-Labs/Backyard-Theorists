@@ -1,6 +1,6 @@
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
-import {normalizeResearch,saveCanvas,addCitation,decodeResearch,citationText,missingExternal} from "./research.mjs";
-import {makeGraph,branchView,previewLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
+import {normalizeResearch,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
+import {makeGraph,branchView,previewLayout,layout,groupedLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -167,7 +167,7 @@ function renderChrome(){
   field("Node type",[["","All types"],...Object.entries(TYPES).map(([v,t])=>[v,t.label])],state.type,type=>filterChange({type})),
   field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"],["external","External providers"]],state.collection,collection=>filterChange({collection})),
   field("Domain",[["","All domains"],...[...new Set(Object.values(data.records).map(r=>r.category))].sort().map(v=>[v,v])],state.category,category=>filterChange({category})),
-  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"],["external","Provider relationships"]],state.origin,origin=>filterChange({origin})),
+  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"],["external","Provider relationships"],["private","Private proposals"]],state.origin,origin=>filterChange({origin})),
   check("Include historical versions",state.historical,historical=>filterChange({historical,visible:state.visible.filter(id=>graph.inScope(id,historical)),focus:graph.inScope(state.focus,historical)?state.focus:null,selected:graph.inScope(state.selected,historical)?state.selected:null,edge:null,tab:graph.inScope(state.tab,historical)?state.tab:null,view:state.view==="detail"?"graph":state.view})),
   check("Isolate matches",state.isolate,isolate=>filterChange({isolate,view:"graph"})));
  const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
@@ -212,9 +212,9 @@ function provenance(parent,n){
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
-  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":"Derived from the canonical publication structure."));
+  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
-  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
+  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
  if(!n){d.append(note("Select a node or edge to inspect it. Search or expand to discover related knowledge."));return}
  const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",appearance(n).label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),appearance(n).color),t);d.append(head);
@@ -232,7 +232,7 @@ function renderDetails(){
  }
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));if(state.multi.length===2)actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
@@ -242,6 +242,10 @@ function graphView(){
  const roots=state.isolate?graph.search(filters()).map(n=>n.id):state.visible;
  const allowed=new Set((state.isolate?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
  return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
+}
+function applyLayout(mode){
+ const ids=graphView().visible,positions=mode==="grouped"?groupedLayout(ids,graph):layout(ids,state.focus);
+ change({positions:[...positions],camera:null});
 }
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
@@ -261,7 +265,7 @@ function renderGraph(){
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})));
+ tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -273,7 +277,7 @@ function renderGraph(){
   const path="M"+x1+" "+y1+" Q"+((x1+x2)/2-uy*bend)+" "+((y1+y2)/2+ux*bend)+" "+x2+" "+y2;
   const rel=REL[e.type]||{color:"#8793b4",label:e.type},g=svg("g",{class:"graph-edge",tabindex:0,role:"button","aria-label":(e.predicate||rel.label)+": "+graph.nodes.get(e.from).label+" to "+graph.nodes.get(e.to).label});
   g.dataset.edge=e.id;const style={d:path,fill:"none",stroke:rel.color,"stroke-width":1.5,opacity:matched(e.from)&&matched(e.to)?.75:.13,class:"visible"};
-  if(e.origin==="external")style["stroke-dasharray"]="10 3 2 3";else if(e.origin==="discovered")style["stroke-dasharray"]="2 6";else if(e.status==="proposed"||e.status==="disputed")style["stroke-dasharray"]="7 4";
+  if(e.origin==="private")style["stroke-dasharray"]="4 5";else if(e.origin==="external")style["stroke-dasharray"]="10 3 2 3";else if(e.origin==="discovered")style["stroke-dasharray"]="2 6";else if(e.status==="proposed"||e.status==="disputed")style["stroke-dasharray"]="7 4";
   if(e.origin!=="discovered")style["marker-end"]="url(#"+markerIDs.get(e.type)+")";
   g.append(svg("title",{},(e.predicate||rel.label)+" · "+(e.status||e.origin)),svg("path",style),svg("path",{d:path,class:"hit"}));g.onclick=()=>selectEdge(e.id);g.onkeydown=ev=>{if(ev.key==="ContextMenu"||(ev.shiftKey&&ev.key==="F10")){ev.preventDefault();const p=g.getBoundingClientRect();openMenu(null,e.id,p.x,p.y)}else if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectEdge(e.id)}};layer.append(g)
  }
@@ -298,7 +302,7 @@ function renderGraph(){
  root.addEventListener("wheel",e=>{e.preventDefault();const p=coord(e);zoom(e.deltaY>0?1.12:.89,(p.x-cam[0])/cam[2],(p.y-cam[1])/cam[3])},{passive:false});
  wrap.append(root);if(ids.length>1)wrap.append(overview);apply();const legend=el("div",null,"legend");
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
- for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
+ for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
  content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
@@ -366,7 +370,7 @@ function collectCitation(n){
  }catch(e){$("status").textContent=e.message}
 }
 function exportLocal(){
- const blob=new Blob([JSON.stringify({format:"nexus-research-v2",...local},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);
+ const blob=new Blob([JSON.stringify({format:"nexus-research-v3",...local},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);
  a.download="nexus-research.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)
 }
 function loadCanvas(c){
@@ -383,12 +387,34 @@ async function recoverCanvas(c,feedback){
  feedback.textContent=ok+" retrieved · "+failed+" unavailable. Load canvas to inspect available nodes.";
  if(ok){renderNotes();$("status").textContent=ok+" retrieved · "+failed+" unavailable. Load saved canvas to continue."}
 }
+function removeProposal(id){
+ local=normalizeResearch({...local,relations:local.relations.filter(p=>p.id!==id)});
+ graph.setPrivateRelations(local.relations);saveLocal();if(state.edge&&!graph.edges.has(state.edge))state.edge=null;render();
+}
+function editProposal(from,to,existing=null){
+ const a=graph.nodes.get(from),b=graph.nodes.get(to);if(!a||!b||from===to)return;
+ const dialog=el("dialog",null,"proposal-dialog"),form=el("form");form.method="dialog";
+ form.append(heading(existing?"Edit private relationship":"Propose a private relationship"),note("Only your browser workspace stores this proposal. It is not published, assessed, or sent to external APIs."));
+ const direction=field("Direction",[[from,a.label+" → "+b.label],[to,b.label+" → "+a.label]],from,()=>{});form.append(direction);
+ const pred=field("Relationship",PRIVATE_PREDICATES.map(v=>[v,v]),existing?.predicate||PRIVATE_PREDICATES[0],()=>{});form.append(pred);
+ const label=el("label","Why might these be connected?","field"),reason=el("textarea");reason.value=existing?.reason||"";reason.maxLength=2000;reason.required=true;reason.setAttribute("aria-label","Relationship reason");label.append(reason);form.append(label);
+ const msg=el("p","","muted"),actions=el("div",null,"actions"),submit=el("button","Save private proposal","primary");submit.type="submit";actions.append(submit,button("Cancel",()=>dialog.close()));form.append(msg,actions);dialog.append(form);document.body.append(dialog);
+ dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+ form.onsubmit=e=>{e.preventDefault();try{
+  const first=direction.querySelector("select").value;
+  local=putRelation(local,{id:existing?.id||"proposal-"+crypto.randomUUID(),from:first,to:first===from?to:from,predicate:pred.querySelector("select").value,reason:reason.value,created:existing?.created||new Date().toISOString()});
+  graph.setPrivateRelations(local.relations);const saved=saveLocal();dialog.close();
+  if(state.view==="graph"){change({visible:[...new Set([from,to,...state.visible])].slice(0,LIMIT),hidden:state.hidden.filter(x=>x!==from&&x!==to),preview:null,trail:[],spotlight:false,isolate:false,origin:"",edge:null})}else render();
+  $("status").textContent=saved?"Private proposal saved":"Proposal in memory; storage unavailable, export a backup";
+ }catch(error){msg.textContent=error.message}};
+ dialog.showModal();
+}
 function renderNotes(){
  const s=sheet("Research workspace","Private browser-local notes, citations and saved canvases. Nothing is submitted automatically.");
  const t=el("textarea",null,"notes");t.value=local.notes;t.setAttribute("aria-label","Private research notes");t.placeholder="Questions, assumptions, observations and research directions…";const saved=el("p","","muted");t.oninput=()=>{local.notes=t.value.slice(0,200000);saved.textContent=saveLocal()?"Saved in this browser":"Storage unavailable; export before leaving"};
  const actions=el("div",null,"actions");actions.append(button("Export research JSON",exportLocal),button("Explore pins",showPinned),button("Find path between two pins",pathPinned));
  const importInput=el("input");importInput.type="file";importInput.accept=".json,application/json";importInput.setAttribute("aria-label","Import research JSON");importInput.hidden=true;actions.append(button("Import research JSON",()=>importInput.click()),importInput);
- importInput.onchange=async()=>{const file=importInput.files?.[0];if(!file)return;try{if(file.size>1000000)throw Error("Research file too large");const next=decodeResearch(await file.text());if(!confirm("Replace this browser's current private notes, pins, citations and saved canvases? Export first if needed."))return;local=next;saveLocal();renderNotes()}catch(e){saved.textContent=e.message}};
+ importInput.onchange=async()=>{const file=importInput.files?.[0];if(!file)return;try{if(file.size>1000000)throw Error("Research file too large");const next=decodeResearch(await file.text());if(!confirm("Replace this browser's current private notes, pins, citations, proposals and saved canvases? Export first if needed."))return;local=next;graph.setPrivateRelations(local.relations);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}};
  s.append(t,saved,actions,heading("Saved canvases"));
  const name=el("input");name.placeholder="Name this exploration";name.maxLength=80;name.setAttribute("aria-label","Canvas name");
  const save=button("Save current canvas",()=>{try{const title=name.value.trim();if(local.canvases.some(c=>c.name===title)&&!confirm("Replace saved canvas "+title+"?"))return;local=saveCanvas(local,title,state);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}});
@@ -400,6 +426,12 @@ function renderNotes(){
   card.append(button("Remove canvas",()=>{local.canvases=local.canvases.filter(v=>v.name!==c.name);saveLocal();renderNotes()}));s.append(card)
  }
  if(!local.canvases.length)s.append(note("Save an exploration to retain its nodes, positions, camera, filters and expansion state. External data itself is not copied."));
+ s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
+ for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
+ c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"),el("p",p.reason));
+ if(a&&b)c.append(button("Edit proposal",()=>editProposal(p.from,p.to,p)),button("Explore proposal",()=>change({view:"graph",visible:[p.from,p.to],expanded:[],preview:null,trail:[],spotlight:false,selected:p.from,focus:p.from,positions:[],camera:null,hidden:[],hiddenEdges:[],isolate:false,origin:"private"})));
+ for(const id of [p.from,p.to].filter(id=>!graph.nodes.has(id)&&parseExternal(id)))c.append(button("Retrieve "+id,()=>{openDiscovery();discovery.recover=id;renderDiscovery()}));
+ c.append(button("Remove proposal",()=>removeProposal(p.id)));s.append(c)}
  s.append(heading("Collected citations"));
  for(const c of local.citations){const card=el("div",null,"card");const a=anchor(c.title,c.url);a.target="_blank";a.rel="noopener noreferrer";card.append(a,el("p",citationText(c),"muted"),button("Copy citation",()=>copyText(citationText(c))),button("Remove citation",()=>{local.citations=local.citations.filter(v=>v!==c);saveLocal();renderNotes()}));s.append(card)}
  if(!local.citations.length)s.append(note("Use Collect citation on a publication, claim, source or external node to retain its public reference, edition and attribution."));
@@ -423,9 +455,9 @@ function openMenu(id,edgeId,x,y){
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
  if(n){action("Preview relationships",()=>selectNode(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
- else if(e){action("Inspect relationship",()=>selectEdge(edgeId));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
+ else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
- if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
+ if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
 }
@@ -472,4 +504,4 @@ function setup(){
  if(history.state?.nexus){const old=history.state.state;const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}else state=fromHash();
  store(true);render()
 }
-fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});
+fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);graph.setPrivateRelations(local.relations);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});
