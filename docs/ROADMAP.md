@@ -23,3 +23,5 @@ Initial phases 1–2 are implemented in main through PR #33. Production deployme
 - Batch related changes, require full qualification and review deployed behavior at milestones. Avoid new dependencies and parallel subsystems unless demonstrated necessary.
 
 Phase 3 increment: a graph-local public discovery operation surface shares the existing discovery form, state and candidate retrieval with the dedicated discovery view. It is not yet a spatial operation node or connected result collection. User submission and candidate ingestion remain explicit. Cancellation discards late results; an already issued provider request may still complete.
+
+Phase 3 increment: explicitly adopt a bounded search result collection into the graph. The original resource identities are reused; a session-only spatial operation marker and visually distinct membership lines represent the executed search, not evidence. Reopening its controls restores parameters without a network request. Collection metadata is bounded to eight session snapshots and omitted from saved canvases. Remaining: more general operation descriptor/presentation, lifecycle coverage, full usability review.
