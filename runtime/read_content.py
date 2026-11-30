@@ -14,10 +14,13 @@ def extract_message(value,mid):
         raise ValueError("Message identity mismatch")
     payload=value.get("payload",{})
     out=[]
+    visited=0
     def visit(part,depth=0):
-        if depth>12 or len(out)>=32:
+        nonlocal visited
+        visited+=1
+        if depth>12 or len(out)>=32 or visited>256:
             raise ValueError("Message structure limit")
-        if part.get("filename") or part.get("mimeType")=="message/rfc822":
+        if part.get("filename") or part.get("mimeType")=="message/rfc822" or part.get("mimeType")=="multipart/related":
             return
         if any(str(h.get("name","")).lower()=="content-disposition" and str(h.get("value","")).lower().startswith("attachment") for h in part.get("headers",[])):
             return

@@ -11,5 +11,5 @@ test("Office ZIP reads only explicit bounded parts and checks CRC",async()=>{
  assert.throws(()=>zipDirectory(fixtureZip({"../content.xml":"bad"})),/damaged/);
  assert.throws(()=>zipDirectory(new Uint8Array(20)),/damaged/);
  assert.equal(canIndex({type:"local-file",label:"a.docx",format:"Document"}),true);
- assert.equal(canIndex({type:"local-file",label:"a.xlsx",format:"Document"}),false);
+ assert.equal(canIndex({type:"local-file",label:"a.xlsx",format:"Spreadsheet"}),true);
 });

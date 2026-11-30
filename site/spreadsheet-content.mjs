@@ -34,9 +34,9 @@ export async function extractSpreadsheet(file){
    out.push({label:name+" · "+first+(last!==first?"–"+last:""),part,locator:"Worksheet "+name+" · cells "+first+(last!==first?"–"+last:""),text:body,start:offset,end:offset+body.length,startLine:1,endLine:body.split("\n").length-1,references:referenceMentions(body)});
    offset+=body.length;body="";first=last=null;
   }
-  for(const row of rows.slice(0,MAX_ROWS)){
+  rowLoop: for(const row of rows.slice(0,MAX_ROWS)){
    for(const c of children(row,S,"c")){
-    if(cells>=MAX_CELLS||out.length>=SECTION_LIMIT){truncated=true;break}
+    if(cells>=MAX_CELLS||out.length>=SECTION_LIMIT){truncated=true;break rowLoop}
     cells++;
     const ref=c.getAttribute("r");
     if(!/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(ref||"")){truncated=true;continue}
@@ -48,12 +48,12 @@ export async function extractSpreadsheet(file){
     const original=ref+": "+(f?"formula "+JSON.stringify(raw(f))+"; cached "+(v?JSON.stringify(value):"[absent]"):JSON.stringify(value))+"\n";
     let line=original;
     if(line.length>SECTION_CHARS){line=line.slice(0,SECTION_CHARS-2)+"…\n";truncated=true}
-    if(total+line.length>CONTENT_BYTES){truncated=true;break}
+    if(total+line.length>CONTENT_BYTES){truncated=true;break rowLoop}
     if(body.length+line.length>SECTION_CHARS)flush();
-    if(out.length>=SECTION_LIMIT){truncated=true;break}
+    if(out.length>=SECTION_LIMIT){truncated=true;break rowLoop}
     first??=ref;last=ref;body+=line;total+=line.length;
    }
-   if(cells>=MAX_CELLS||out.length>=SECTION_LIMIT||total>=CONTENT_BYTES)break;
+   if(cells>=MAX_CELLS||out.length>=SECTION_LIMIT||total>=CONTENT_BYTES){truncated=true;break}
   }
   if(out.length<SECTION_LIMIT)flush();else if(body)truncated=true;
  }
