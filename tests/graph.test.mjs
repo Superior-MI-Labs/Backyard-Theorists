@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makeGraph,layout,groupedLayout,relationGroup,drillMembers,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
+import {makeGraph,layout,groupedLayout,relationGroup,drillMembers,branchView,previewLayout,workId,topicId,assetId,LIMIT,directionalNode,revealPoint} from "../site/graph.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const g=makeGraph(data);
 test("projection preserves canonical records and stable public endpoint identities",()=>{
@@ -123,4 +123,11 @@ test("drilldown projects a bounded typed neighborhood without changing the catal
  assert.equal(drillMembers(g,scope,{limit:2}).length,2);
  assert.deepEqual(drillMembers(g,{root:"not-found",group:null}),[]);
  assert.equal(JSON.stringify(data),before);
+});
+
+test("spatial keyboard targets use direction, distance and deterministic ties",()=>{
+ const p=new Map([["o",{x:0,y:0}],["right",{x:10,y:0}],["far",{x:100,y:1}],["left",{x:-10,y:0}],["above",{x:0,y:-4}],["below",{x:0,y:4}],["same",{x:0,y:0}]]);
+ assert.equal(directionalNode(p,"o","ArrowRight"),"right");assert.equal(directionalNode(p,"o","ArrowLeft"),"left");assert.equal(directionalNode(p,"o","ArrowUp"),"above");assert.equal(directionalNode(p,"o","ArrowDown"),"below");assert.equal(directionalNode(p,"far","ArrowRight"),null);assert.equal(directionalNode(p,"missing","ArrowLeft"),null);
+ p.set("a-right",{x:10,y:0});assert.equal(directionalNode(p,"o","ArrowRight"),"a-right");
+ assert.deepEqual(revealPoint([0,0,500,400],{x:200,y:200}),[0,0,500,400]);assert.deepEqual(revealPoint([0,0,500,400],{x:600,y:-20}),[165,-90,500,400]);
 });

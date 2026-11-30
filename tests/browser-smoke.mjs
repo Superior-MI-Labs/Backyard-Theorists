@@ -97,6 +97,15 @@ try{
  assert.ok((await page.locator("#content").innerText()).includes("Version history"));
  await page.getByRole("button",{name:"Previous exploration",exact:true}).click();
  await page.locator(".graph-node").first().waitFor();
+ // Keyboard selection survives redraw and shares the graph camera.
+ const keyStart=page.locator('[data-node="work:urrt"]');await keyStart.focus();
+ const direction=await keyStart.evaluate(n=>{const p=n.transform.baseVal.getItem(0).matrix;const others=[...n.parentNode.querySelectorAll(".graph-node")].filter(g=>g!==n).map(g=>g.transform.baseVal.getItem(0).matrix);return others.some(v=>v.e>p.e)?"ArrowRight":others.some(v=>v.e<p.e)?"ArrowLeft":others.some(v=>v.f<p.f)?"ArrowUp":"ArrowDown"});
+ await page.keyboard.press(direction);const keyboardId=await canvas.getAttribute("data-preview");assert.ok(keyboardId&&keyboardId!=="work:urrt");assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),keyboardId);
+ const oldKeyboardCamera=await root.getAttribute("viewBox");await page.keyboard.press("Shift+ArrowRight");assert.notEqual(await root.getAttribute("viewBox"),oldKeyboardCamera);
+ await page.keyboard.press("f");await page.keyboard.press("Shift+F");const framed=(await root.getAttribute("viewBox")).split(" ").map(Number);assert.ok(framed[2]>=300);
+ await page.keyboard.press("Space");assert.equal(await canvas.getAttribute("data-focus"),keyboardId);assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),keyboardId);
+ await page.keyboard.press("Shift+F10");await page.getByRole("menu").waitFor();await page.keyboard.press("Escape");assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),keyboardId);
+ await page.keyboard.press("i");await page.locator("#content h1").waitFor();assert.equal(await page.evaluate(()=>document.activeElement.tagName),"H1");
  await page.goto(origin+"#work/urrt-archive-02");
  await page.waitForFunction(()=>document.querySelector("#content")?.textContent.includes("Framework 2.1"));
  assert.ok((await page.locator("#content").innerText()).includes("Original materials"));

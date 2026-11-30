@@ -12,7 +12,7 @@ import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,nav
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
-import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
+import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId,directionalNode,revealPoint} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -336,12 +336,13 @@ function applyLayout(mode){
 }
 // Session presentation preference only; no graph history or research data changes.
 let graphToolsOpen=false;
+function focusGraphNode(id){const root=$("content").querySelector('svg[aria-label="Interactive knowledge graph"]');if(!root)return;const node=[...root.querySelectorAll(".graph-node")].find(g=>g.dataset.node===id);(node||root).focus({preventScroll:true})}
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
  const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin).filter(e=>!state.hiddenEdges.includes(e.id)),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
  state.positions=[...positions];rootStatus(view);
  function rootStatus(v){content.dataset.focus=state.focus||"";content.dataset.preview=state.preview||"";content.dataset.expanded=JSON.stringify(state.expanded);content.dataset.previewCount=String(v.added.length)}
- const root=svg("svg",{"aria-label":"Interactive knowledge graph",role:"group",preserveAspectRatio:"xMidYMid meet"}),defs=svg("defs"),layer=svg("g");
+ const root=svg("svg",{"aria-label":"Interactive knowledge graph",role:"group",tabindex:0,preserveAspectRatio:"xMidYMid meet"}),defs=svg("defs"),layer=svg("g");
  const pattern=svg("pattern",{id:"grid",width:32,height:32,patternUnits:"userSpaceOnUse"});pattern.append(svg("circle",{cx:1,cy:1,r:1,fill:"#52617f",opacity:".25"}));defs.append(pattern);root.append(defs,svg("rect",{x:-100000,y:-100000,width:200000,height:200000,fill:"url(#grid)"}),layer);
  const pointValues=[...positions.values()],xs=pointValues.map(p=>p.x),ys=pointValues.map(p=>p.y);
  let fitted=pointValues.length?[Math.min(...xs)-145,Math.min(...ys)-100,Math.max(500,Math.max(...xs)-Math.min(...xs)+290),Math.max(400,Math.max(...ys)-Math.min(...ys)+200)]:[-250,-200,500,400];
@@ -354,6 +355,8 @@ function renderGraph(){
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
+ const pan=(dx,dy)=>{cam=[cam[0]+dx*cam[2]*.12,cam[1]+dy*cam[3]*.12,cam[2],cam[3]];apply();persist()};
+ const frame=id=>{const p=positions.get(id);if(!p)return;const ratio=cam[3]/cam[2],w=Math.min(30000,Math.max(300,180/ratio)),h=w*ratio;cam=[p.x-w/2,p.y-h/2,w,h];apply();persist()};
  const minus=button("−",()=>zoom(1.25)),plus=button("+",()=>zoom(.8)),fit=button("Fit",()=>{cam=fitted.slice();apply();persist()});
  minus.setAttribute("aria-label","Zoom out");plus.setAttribute("aria-label","Zoom in");fit.id="fit-graph";
  const expand=button("Expand selection",()=>navigateResource("expand",state.selected)),collapseButton=button("Collapse selection",()=>collapse(state.selected)),clear=button("Clear preview",clearPreview);
@@ -381,11 +384,32 @@ function renderGraph(){
   if(e.origin!=="discovered")style["marker-end"]="url(#"+markerIDs.get(e.type)+")";
   g.append(svg("title",{},(e.predicate||rel.label)+" · "+(e.status||e.origin)),svg("path",style),svg("path",{d:path,class:"hit"}));g.onclick=()=>selectEdge(e.id);g.onkeydown=ev=>{if(ev.key==="ContextMenu"||(ev.shiftKey&&ev.key==="F10")){ev.preventDefault();const p=g.getBoundingClientRect();openMenu(null,e.id,p.x,p.y)}else if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectEdge(e.id)}};layer.append(g)
  }
+ const entryNode=[state.selected,state.focus,ids[0]].find(id=>ids.includes(id));
  for(const id of ids){
-  const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:0,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
+  const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:id===entryNode?0:-1,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
   g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
-  g.onclick=ev=>clickNode(id,ev);g.onkeydown=ev=>{if(ev.key==="ContextMenu"||(ev.shiftKey&&ev.key==="F10")){ev.preventDefault();const p=g.getBoundingClientRect();openMenu(id,null,p.x,p.y)}else if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}else if(ev.key==="Escape"){ev.preventDefault();clearPreview()}};layer.append(g)
+  g.onclick=ev=>clickNode(id,ev);g.onfocus=()=>{for(const v of layer.querySelectorAll(".graph-node"))v.setAttribute("tabindex",v===g?"0":"-1")};layer.append(g)
  }
+ // Keyboard operations share mouse navigation and camera paths.
+ root.addEventListener("keydown",ev=>{
+  if(ev.defaultPrevented||ev.ctrlKey||ev.altKey||ev.metaKey||menu)return;
+  const node=ev.target.closest?.(".graph-node"),edge=ev.target.closest?.(".graph-edge"),id=node?.dataset.node||[state.selected,state.focus,entryNode].find(v=>positions.has(v)),key=ev.key,lower=key.toLowerCase();
+  const take=()=>{ev.preventDefault();ev.stopPropagation()};
+  const choose=next=>{if(!next||!positions.has(next))return;cam=revealPoint(cam,positions.get(next));apply();persist();selectNode(next);focusGraphNode(next)};
+  const directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(Object.hasOwn(directions,key)){take();if(ev.shiftKey)pan(...directions[key]);else choose(node?directionalNode(positions,id,key):id);return}
+  if(!ev.shiftKey&&Object.hasOwn({w:1,a:1,s:1,d:1},lower)){take();pan(...({w:[0,-1],a:[-1,0],s:[0,1],d:[1,0]}[lower]));return}
+  if(lower==="f"){take();if(ev.shiftKey)frame(id);else fit.click();return}
+  if(key==="+"||key==="="||key==="-"||key==="−"){take();zoom(key==="+"||key==="="? .8:1.25);return}
+  if(key==="Home"&&!ev.shiftKey){take();reset();focusGraphNode(state.selected);return}
+  if(key==="Escape"){take();clearPreview();focusGraphNode(state.selected);return}
+  if(edge)return;
+  if((key==="ContextMenu"||(ev.shiftKey&&key==="F10"))&&node){take();const p=node.getBoundingClientRect();openMenu(id,null,p.x,p.y);return}
+  if(ev.shiftKey||!id)return;
+  if(key==="Enter"){take();choose(id)}
+  else if(key===" "){take();navigateResource("expand",id);focusGraphNode(id)}
+  else if(lower==="i"){take();navigateResource("inspect",id);const h=$("content").querySelector("h1");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
+ });
  let drag=null;
  const coord=e=>{const p=root.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(root.getScreenCTM().inverse())};
  root.addEventListener("contextmenu",e=>{e.preventDefault();const n=e.target.closest(".graph-node"),edge=e.target.closest(".graph-edge");openMenu(n?.dataset.node||null,edge?.dataset.edge||null,e.clientX,e.clientY)});
@@ -404,7 +428,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · middle-drag to pan · click to preview · double-click to expand";
+ content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrow keys, Shift+arrows to pan, F to fit";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -604,7 +628,7 @@ async function renderPolicy(){const s=sheet("Publication policy","Independent wo
 function closeMenu(){if(menu){menu.remove();menu=null}}
 function copyText(s){if(!navigator.clipboard){$("status").textContent="Clipboard unavailable";return}navigator.clipboard.writeText(s).then(()=>{$("status").textContent="Copied link"},()=>{$("status").textContent="Clipboard unavailable"})}
 function openMenu(id,edgeId,x,y){
- closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
+ closeMenu();const opener=document.activeElement;const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
  if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":n.type==="local-file"&&n.contentIndexed?"Drill into sections":n.external&&["repository","directory"].includes(n.resourceKind)?"Drill into repository contents":"Drill into neighborhood",()=>navigateResource("drilldown",id));action("Focus on node",()=>navigateResource("focus",id));action("Expand relationships",()=>navigateResource("expand",id));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(can(n,"retrieve"))action(n.resourceKind==="file"?"Retrieve file preview":"Retrieve provider relationships",()=>retrieve(id));if(can(n,"open-source"))action("Open original source",()=>{const url=n.external?providerSource(n):n.source?.url;if(url)window.open(url,"_blank","noopener,noreferrer")});if(canIndex(n)&&!n.contentIndexed)action(n.format==="PDF"?"Index PDF text":officeKind(n)==="xlsx"?"Index workbook cells":transcriptKind(n)?"Index caption cues":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));action("Inspect details",()=>navigateResource("inspect",id));if(can(n,"collect-citation"))action("Collect citation",()=>collectCitation(n));if(can(n,"discover")){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
@@ -612,7 +636,7 @@ function openMenu(id,edgeId,x,y){
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
  if(ids.length>1){if(!ids.some(isLocalId))action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2&&!ids.some(isLocalId)){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
- m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
+ m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeMenu();if(opener?.isConnected)opener.focus({preventScroll:true})}}
 }
 function openDiscovery(query=""){if(query&&query.slice(0,120)!==discovery.query){discovery.query=query.slice(0,120);discovery.results=[];discovery.epoch++;discovery.busy=false}discovery.recover=null;change({view:"discover"})}
 async function runDiscovery(){
@@ -896,7 +920,7 @@ function render(){
 }
 function setup(){
  document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu()});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu){closeMenu();return}if(e.target.closest?.("input,textarea,select,button")||state.view!=="graph")return;if(e.key==="Escape")clearPreview();if(e.key.toLowerCase()==="f")$("fit-graph")?.click()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu){closeMenu();return}if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.("input,textarea,select,button,[contenteditable=true]")||state.view!=="graph")return;if(e.key==="Escape")clearPreview();if(e.key.toLowerCase()==="f")$("fit-graph")?.click()});
  const mobile=matchMedia("(max-width:760px)").matches;if(mobile)$("app").classList.add("no-explorer","no-inspector");
  const toggle=k=>$("app").classList.toggle("no-"+k);
  for(const k of ["explorer","inspector"]){$("hide-"+k).onclick=()=>toggle(k);$("show-"+k).onclick=()=>toggle(k)}
