@@ -1,7 +1,7 @@
 import {derivedKind,readDerived} from "./derived-content.mjs";
 import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
-import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer} from "./resources.mjs";
+import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
 import {publicNode,privateScope} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
@@ -47,8 +47,8 @@ let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",re
 const localSets=new Map(),previewURLs=new Set(),indexBusy=new Set(),privateHistory=new Map();
 let privateHistoryId=0;
 let visionController=null;
-let releaseQuickPreview=()=>{},disposeGraphPreview=()=>{};
-function releasePreviews(){disposeGraphPreview();releaseQuickPreview();visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
+let releaseQuickPreview=()=>{},disposeGraphPreview=()=>{},disposeThumbnails=()=>{},showThumbnails=true;
+function releasePreviews(){disposeThumbnails();disposeGraphPreview();releaseQuickPreview();visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
 function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -337,7 +337,7 @@ function applyLayout(mode){
 let graphToolsOpen=false;
 function focusGraphNode(id){const root=$("content").querySelector('svg[aria-label="Interactive knowledge graph"]');if(!root)return;const node=[...root.querySelectorAll(".graph-node")].find(g=>g.dataset.node===id);(node||root).focus({preventScroll:true})}
 function renderGraph(){
- disposeGraphPreview();
+ disposeThumbnails();disposeGraphPreview();
  const content=$("content");content.className="graph-view";content.replaceChildren();
  const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin).filter(e=>!state.hiddenEdges.includes(e.id)),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
  state.positions=[...positions];rootStatus(view);
@@ -352,7 +352,8 @@ function renderGraph(){
  for(const p of positions.values())overview.append(svg("circle",{cx:p.x,cy:p.y,r:12,fill:"#93b2ff",opacity:".65"}));
  const viewport=svg("rect",{fill:"#66cef9","fill-opacity":".09",stroke:"#66cef9","stroke-width":5});overview.append(viewport);
  const graphPreview=createGraphPreview(wrap,root);disposeGraphPreview=graphPreview.dispose;
- const apply=()=>{graphPreview.close();root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400);["x","y","width","height"].forEach((k,i)=>viewport.setAttribute(k,cam[i]))};
+ const thumbnails=createThumbnails(root);disposeThumbnails=thumbnails.dispose;
+ const apply=()=>{graphPreview.close();root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400);["x","y","width","height"].forEach((k,i)=>viewport.setAttribute(k,cam[i]));thumbnails.update(cam)};
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
@@ -367,7 +368,8 @@ function renderGraph(){
  const more=button("More tools",()=>{graphToolsOpen=!graphToolsOpen;updateTools()});
  more.setAttribute("aria-controls",extra.id);
  function updateTools(){more.setAttribute("aria-expanded",String(graphToolsOpen));extra.hidden=!graphToolsOpen}
- extra.append(button("Pinned",showPinned),button("Find path",pathPinned),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
+ const thumbToggle=button("Image thumbnails",()=>{showThumbnails=!showThumbnails;thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbnails.update(cam)});thumbToggle.setAttribute("aria-pressed",String(showThumbnails));
+ extra.append(thumbToggle,button("Pinned",showPinned),button("Find path",pathPinned),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
  updateTools();tools.append(minus,plus,fit,button("Home",reset),expand,collapseButton,clear,actions,more,extra);
  if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}
  const showGuide=!state.focus&&!state.selected&&!state.edge&&!state.scope&&!state.query&&!state.category&&!state.type&&!state.collection&&!state.origin&&state.lens==="Explorer"&&!state.isolate;
@@ -389,7 +391,7 @@ function renderGraph(){
  for(const id of ids){
   const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:id===entryNode?0:-1,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
   g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
-  graphPreview.bind(g,n);
+  graphPreview.bind(g,n);if(thumbnailEligible(n))thumbnails.bind(g,n,p);
   g.onclick=ev=>clickNode(id,ev);g.onfocus=()=>{for(const v of layer.querySelectorAll(".graph-node"))v.setAttribute("tabindex",v===g?"0":"-1")};layer.append(g)
  }
  // Keyboard operations share mouse navigation and camera paths.
@@ -431,7 +433,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrows, Shift+arrows to pan, P for media preview, F to fit";
+ content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);thumbnails.update(cam);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrows, Shift+arrows to pan, P for quick preview, F to fit";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -470,8 +472,15 @@ function mediaElement(n,viewer,url,quick=false){
  const media=el(viewer.kind,null,"preview media-player");media.controls=true;media.preload=quick?"none":"metadata";media.src=url;return media;
 }
 // Both quick presentation surfaces use the same media construction and release path.
-function mountQuickMedia(parent,n,viewer){
+function mountQuickContent(parent,n,viewer){
  let url=null,media=null,active=true;
+ if(viewer.kind==="text"||viewer.kind==="table"){
+  const pre=el("pre","Loading preview…","text-preview quick-text"),caption=el("small","Inert text · up to 2048 characters");parent.append(pre,caption);
+  const file=viewer.source==="section"?null:localHandle(n);
+  const body=viewer.source==="section"?Promise.resolve(n.text):file?file.slice(0,8192).text():Promise.reject(Error("File unavailable"));
+  body.then(text=>{if(active){pre.textContent=text.slice(0,2048)||"(Empty text)";if(viewer.source==="section"&&n.derivedEngine)caption.textContent="Unreviewed extracted text · up to 2048 characters"}}).catch(()=>{if(active)pre.textContent="Preview unavailable."});
+  return ()=>{active=false;pre.remove();caption.remove()}
+ }
  try{
   const file=n.local?localHandle(n):null;if(n.local&&!file)throw Error("File unavailable");
   url=n.local?URL.createObjectURL(previewBlob(file,n)):n.url;
@@ -482,6 +491,29 @@ function mountQuickMedia(parent,n,viewer){
 function openPreviewDetails(id){
  if(!navigateResource("inspect",id))return;
  const h=$("content").querySelector("h1");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
+}
+// Bounded still-image decorations; viewport selection is independent of resource identity.
+function createThumbnails(root){
+ const entries=new Map(),mounted=new Map(),failed=new Set();let frame=null,active=true;
+ function remove(id){const m=mounted.get(id);if(!m)return;m.image.remove();m.icon.style.removeProperty("visibility");if(m.local)URL.revokeObjectURL(m.url);mounted.delete(id)}
+ function refresh(camera){
+  if(!active)return;
+  const scale=root.getScreenCTM()?.a||0;
+  const wanted=new Set(showThumbnails?thumbnailTargets([...entries.values()].filter(e=>!failed.has(e.id)),camera,scale,state.selected):[]);
+  for(const id of mounted.keys())if(!wanted.has(id))remove(id);
+  for(const id of wanted){if(mounted.has(id))continue;const e=entries.get(id),n=e.n,icon=e.g.querySelector("path");if(!icon||graph.nodes.get(id)!==n)continue;
+   let url;try{url=n.local?URL.createObjectURL(previewBlob(localHandle(n),n)):n.url}catch{failed.add(id);continue}
+   const image=svg("image",{x:-15,y:-15,width:30,height:30,href:url,preserveAspectRatio:"xMidYMid meet",class:"node-thumbnail","aria-hidden":"true","pointer-events":"none"});
+   mounted.set(id,{image,icon,url,local:n.local});
+   image.addEventListener("load",()=>{if(mounted.get(id)?.image===image)icon.style.visibility="hidden"},{once:true});
+   image.addEventListener("error",()=>{if(mounted.get(id)?.image===image){failed.add(id);remove(id)}},{once:true});
+   e.g.insertBefore(image,icon.nextSibling);
+  }
+ }
+ let lastCamera=null;
+ const observer=new ResizeObserver(()=>{if(lastCamera)update(lastCamera)});observer.observe(root);
+ function update(camera){if(!active)return;lastCamera=camera.slice();if(frame!==null)cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=null;refresh(lastCamera)})}
+ return {bind:(g,n,p)=>entries.set(n.id,{id:n.id,g,n,x:p.x,y:p.y}),update,dispose:()=>{active=false;observer.disconnect();if(frame!==null)cancelAnimationFrame(frame);for(const id of mounted.keys())remove(id);entries.clear();failed.clear()}};
 }
 function createGraphPreview(wrap,root){
  const lifetime=new AbortController(),signal=lifetime.signal,eligible=new Map();
@@ -506,13 +538,13 @@ function createGraphPreview(wrap,root){
  }
  function open(g,n,keyboard=false){
   const viewer=resourceViewer(n);if(signal.aborted||!g.isConnected||graph.nodes.get(n.id)!==n||!viewer?.quick||!can(n,"preview"))return;
-  if(panel&&resourceId===n.id){cancelHide();if(keyboard){engaged=true;panel.querySelector("button")?.focus({preventScroll:true})}return}
+  if(panel&&resourceId===n.id){cancelHide();if(keyboard){engaged=true;panel.querySelector(".graph-preview-expand")?.focus({preventScroll:true})}return}
   close();anchor=g;resourceId=n.id;engaged=keyboard;
-  panel=el("section",null,"graph-media-preview");panel.setAttribute("role","region");panel.setAttribute("aria-label","Graph media preview");
+  panel=el("section",null,"graph-media-preview");panel.setAttribute("role","region");panel.setAttribute("aria-label","Graph resource preview");
   const title=el("div",null,"graph-media-heading"),label=el("strong",n.label),dismiss=button("Close",()=>close(true));dismiss.setAttribute("aria-label","Close graph preview");
-  title.append(label,dismiss);const media=el("div",null,"graph-media-body"),expand=button("Expand graph preview",()=>openPreviewDetails(n.id));
+  title.append(label,dismiss);const media=el("div",null,"graph-media-body"),expand=button("Expand graph preview",()=>openPreviewDetails(n.id),"graph-preview-expand");
   panel.append(title,media,expand);wrap.append(panel);
-  release=mountQuickMedia(media,n,viewer);
+  release=mountQuickContent(media,n,viewer);
   panel.addEventListener("pointerenter",cancelHide,{signal});
   panel.addEventListener("pointerleave",scheduleClose,{signal});
   panel.addEventListener("pointerdown",()=>{engaged=true;cancelHide()},{signal});
@@ -537,7 +569,7 @@ function appendQuickPreview(parent,n){
  function toggle(open){
   releaseQuickPreview();body.replaceChildren();body.hidden=!open;show.setAttribute("aria-expanded",String(open));show.textContent=open?"Close quick preview":"Quick preview";
   if(!open)return;
-  releaseQuickPreview=mountQuickMedia(body,n,viewer);body.append(button("Expand preview",()=>openPreviewDetails(n.id)));
+  releaseQuickPreview=mountQuickContent(body,n,viewer);body.append(button("Expand preview",()=>openPreviewDetails(n.id)));
  }
  show.onclick=()=>toggle(body.hidden);panel.append(show,body);parent.append(panel);
  if(viewer.source==="published"&&viewer.kind==="image")toggle(true);

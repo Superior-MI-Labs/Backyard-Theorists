@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {localCollection,fileFormat,previewBlob,hasLocalState,isLocalId,resourceViewer,publishedFormat} from "../site/resources.mjs";
+import {localCollection,fileFormat,previewBlob,hasLocalState,isLocalId,resourceViewer,publishedFormat,thumbnailEligible,thumbnailTargets} from "../site/resources.mjs";
 import {makeGraph,drillMembers,relationGroup} from "../site/graph.mjs";
 import {normalizeResearch,saveCanvas,putRelation} from "../site/research.mjs";
 const collection="12345678-1234-4234-8234-123456789abc";
@@ -39,8 +39,18 @@ test("local IDs and private file metadata cannot enter persisted research refere
 test("shared viewer policy admits only supported resource identities and inert formats",()=>{
  const batch=localCollection([file("x.png"),file("x.mp4"),file("x.svg"),file("x.docx")],{collection});
  const [,image,video,svg,doc]=batch.nodes;
- assert.equal(resourceViewer(image).kind,"image");assert.ok(resourceViewer(image).quick);assert.equal(resourceViewer(video).kind,"video");assert.equal(resourceViewer(svg).kind,"text");assert.equal(resourceViewer(svg).quick,false);assert.equal(resourceViewer(doc),null);
+ assert.equal(resourceViewer(image).kind,"image");assert.ok(resourceViewer(image).quick);assert.equal(resourceViewer(video).kind,"video");assert.equal(resourceViewer(svg).kind,"text");assert.equal(resourceViewer(svg).quick,true);assert.equal(resourceViewer(doc),null);
  assert.equal(resourceViewer({...svg,mime:"image/svg+xml"}),null);assert.equal(resourceViewer({...image,format:"Video"}),null);
  const pub={type:"material",format:"Image",record:{id:"example"},item:{file:"x.png"},url:"publications/example/x.png"};
  assert.equal(resourceViewer(pub).source,"published");assert.equal(resourceViewer({...pub,url:"https://example.com/x.png"}),null);assert.equal(resourceViewer({...pub,visibility:"session-private"}),null);assert.equal(publishedFormat("x.svg").mime,null);assert.equal(resourceViewer({type:"external",mime:"image/png",url:"https://example.com/x.png"}),null);
+});
+
+test("thumbnail eligibility and viewport budget do not change resource types",()=>{
+ const b=localCollection([file("x.png"),file("x.gif"),file("x.svg"),file("x.mp4")],{collection});const [,png,gif,svg,video]=b.nodes;
+ assert.ok(thumbnailEligible(png));assert.equal(thumbnailEligible({...png,size:5*1024*1024}),false);assert.equal(thumbnailEligible(gif),false);assert.equal(thumbnailEligible(svg),false);assert.equal(thumbnailEligible(video),false);
+ const p=Array.from({length:20},(_,i)=>({id:String(i),x:i,y:10}));
+ assert.deepEqual(thumbnailTargets(p,[0,0,20,20],.1,"0"),[]);
+ const targets=thumbnailTargets(p,[0,0,20,20],1,"0");assert.equal(targets.length,12);assert.equal(targets[0],"0");
+ assert.deepEqual(thumbnailTargets(p,[100,100,20,20],1,"0"),[]);
+ assert.equal(resourceViewer({id:"local:"+collection+":1001",type:"local-section",local:true,visibility:"session-private",text:"data"}).source,"section");
 });
