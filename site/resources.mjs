@@ -1,0 +1,55 @@
+// Read-only session resources. Files stay in memory; no upload, persistent handle or network call.
+export const LOCAL_LIMIT=1000;
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const isLocalId=id=>typeof id==="string"&&/^local:[a-f0-9-]{36}:[0-9]+$/i.test(id)&&uuid.test(id.split(":")[1]);
+const formats={
+ pdf:["PDF","application/pdf"],png:["Image","image/png"],jpg:["Image","image/jpeg"],jpeg:["Image","image/jpeg"],gif:["Image","image/gif"],webp:["Image","image/webp"],bmp:["Image","image/bmp"],
+ mp4:["Video","video/mp4"],webm:["Video","video/webm"],ogv:["Video","video/ogg"],mov:["Video","video/quicktime"],mp3:["Audio","audio/mpeg"],wav:["Audio","audio/wav"],ogg:["Audio","audio/ogg"],m4a:["Audio","audio/mp4"],flac:["Audio","audio/flac"],
+ csv:["Dataset","text/plain"],md:["Markdown","text/plain"],txt:["Text","text/plain"],json:["Text","text/plain"],xml:["Text","text/plain"],html:["Text","text/plain"],htm:["Text","text/plain"],svg:["Text","text/plain"],js:["Text","text/plain"],mjs:["Text","text/plain"],ts:["Text","text/plain"],py:["Text","text/plain"],css:["Text","text/plain"],log:["Text","text/plain"],rtf:["Text","text/plain"],
+ docx:["Document",null],doc:["Document",null],odt:["Document",null],xlsx:["Document",null],pptx:["Document",null],zip:["Archive",null]
+};
+export function fileFormat(name){const [format,mime]=formats[String(name).split(".").at(-1).toLowerCase()]||["File",null];return {format,mime}}
+function partsFor(file,directory){
+ const path=directory?file.webkitRelativePath:file.name;
+ if(typeof path!=="string"||!path||path.length>2048||path.includes("\\")||/[\x00-\x1f]/.test(path))throw Error("Unsupported file path");
+ const parts=path.split("/");
+ if(parts.length>32||parts.some(s=>!s||s==="."||s===".."||s.length>255)||(!directory&&parts.length!==1)||parts.at(-1)!==file.name)throw Error("Unsupported file path");
+ return parts;
+}
+export function localCollection(files,{directory=false,collection=crypto.randomUUID()}={}){
+ if(!uuid.test(collection))throw Error("Invalid collection identity");
+ const list=Array.from(files||[]);if(!list.length)throw Error("No files selected");
+ if(list.length>LOCAL_LIMIT-1)throw Error("Choose a smaller selection (up to 999 files and 1000 total resource nodes).");
+ const nodes=[],edges=[],handles=new Map(),folders=new Map(),paths=new Set();
+ const create=(type,label,extra={})=>{
+  if(nodes.length>=LOCAL_LIMIT)throw Error("Selection exceeds 1000 resource nodes; choose a smaller folder.");
+  const n={id:"local:"+collection+":"+nodes.length,type,label,local:true,collection:"local",collectionId:collection,visibility:"session-private",...extra};nodes.push(n);return n;
+ };
+ const root=create("local-folder",directory?"Selected directory":"Selected files",{description:"Browser-selected local collection",root:true,capabilities:["inspect","expand","drilldown"]});
+ const connect=(from,to)=>edges.push({from:from.id,to:to.id,type:"local-contains",origin:"local",source:"Browser-selected folder structure",attribution:"Local file selection"});
+ for(const f of list){
+  if(typeof f?.slice!=="function"||!Number.isSafeInteger(f.size)||f.size<0)throw Error("Invalid selected file");
+  const parts=partsFor(f,directory),path=parts.join("/");
+  if(directory&&paths.has(path))throw Error("Duplicate relative file path");paths.add(path);
+  let parent=root;
+  for(let i=0;i<parts.length-1;i++){
+   const k=parts.slice(0,i+1).join("/");
+   if(!folders.has(k)){const n=create("local-folder",parts[i],{description:"Local folder",capabilities:["inspect","expand","drilldown"]});folders.set(k,n);connect(parent,n)}
+   parent=folders.get(k);
+  }
+  const {format,mime}=fileFormat(f.name),n=create("local-file",f.name,{format,mime,description:format+" · "+f.size+" bytes",size:f.size,modified:Number.isFinite(f.lastModified)?f.lastModified:0,capabilities:["inspect","download",...(mime?["preview"]:[])]});
+  handles.set(n.id,f);connect(parent,n);
+ }
+ return {collection,root:root.id,nodes,edges,handles};
+}
+export function previewBlob(file,node){
+ if(!file||!node?.mime)throw Error("No safe preview available");
+ // Ignore caller MIME; only fixed allowlisted extension mapping is used. HTML/SVG are text.
+ const spec=fileFormat(node.label);if(!spec.mime||spec.mime!==node.mime)throw Error("Unsupported preview");
+ return file.slice(0,file.size,spec.mime);
+}
+export function hasLocalState(v){
+ if(!v||typeof v!=="object")return false;
+ const all=[v,...(Array.isArray(v.drillStack)?v.drillStack.map(f=>f.state):[])];
+ return all.some(s=>s&&([s.focus,s.selected,s.preview,s.tab,s.scope?.root,...(s.visible||[]),...(s.expanded||[]),...(s.trail||[]),...(s.multi||[]),...(s.hidden||[]),...(s.positions||[]).map(p=>p[0])].some(isLocalId)||(s.hiddenEdges||[]).some(e=>typeof e==="string"&&e.includes("local:"))));
+}
