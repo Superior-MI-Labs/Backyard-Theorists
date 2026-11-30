@@ -1,3 +1,4 @@
+import {derivedKind,readDerived} from "./derived-content.mjs";
 import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
@@ -370,7 +371,7 @@ function renderDetail(){
  const n=graph.nodes.get(state.tab);if(!n){sheet("No selection","Choose a node to open its details.");return}
  const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material"||n.type==="local-file");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)));if(!n.local)bar.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
  if(n.type==="material"||n.type==="local-file"){if(n.local)appendIndexAction(s,n);renderMaterial(s,n);return}
- if(n.type==="local-section"){s.append(note("Private extracted text; the original file is authoritative."),el("p",n.description+" · "+n.source),button("Open parent document",()=>openDetail(n.parent)),el("pre",n.text,"text-preview"));appendContentSummary(s,n);return}
+ if(n.type==="local-section"){s.append(note(n.derivedEngine?"Unreviewed "+n.derivedEngine+" generated text; transcription/OCR may be inaccurate. The original source is authoritative.":"Private extracted text; the original file is authoritative."),el("p",n.description+" · "+n.source),button("Open parent document",()=>openDetail(n.parent)),el("pre",n.text,"text-preview"));appendContentSummary(s,n);return}
  if(n.type==="local-folder"){s.append(note(n.connector?"Imported read-only account metadata. No live access or account actions.":"Browser-selected folder contents. No filesystem scanning or uploading."),button("Drill into folder",()=>drillResource(n)));const children=graph.neighbors(n.id).filter(v=>v.edge.type==="local-contains"&&v.edge.from===n.id).map(v=>v.node);s.append(heading("Contents · "+children.length));const list=el("div");let shown=0;const more=button("Show more files",()=>append());function append(){for(const child of children.slice(shown,shown+50))list.append(nodeRow(child,()=>openDetail(child.id)));shown+=50;more.hidden=shown>=children.length}s.append(list,more);append();return}
  s.append(el("p",n.description||""));if(n.type==="local-remote"){s.append(note("Private imported metadata · "+n.connector+" · "+n.retrieved+". No original content or live account access."));return}if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){
@@ -581,9 +582,19 @@ function renderDiscovery(){
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
 }
 function appendIndexAction(parent,n){
- if(!canIndex(n))return;
- if(n.contentIndexed){const sections=graph.graphSections(n.id);parent.append(note(sections.length+" indexed sections · "+n.contentBytes+" input bytes"+(n.contentPages?" · "+n.contentPages+" PDF pages total":"")+(n.contentTruncated?" · partial index":"")),button("Explore document sections",()=>drillResource(n)))}
- else{const b=button(indexBusy.has(n.id)?"Indexing…":n.format==="PDF"?"Index PDF text":officeKind(n)==="xlsx"?"Index workbook cells":transcriptKind(n)?"Index caption cues":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing. "+contentBudget(n)))}
+ if(!canIndex(n)&&!derivedKind(n))return;
+ const indexed=graph.graphSections(n.id);
+ if(n.contentIndexed){parent.append(note(indexed.length+" indexed sections · "+n.contentBytes+" input bytes"+(n.contentPages?" · "+n.contentPages+(n.derivedEngine?" OCR pages processed":" PDF pages total"):"")+(n.contentTruncated?" · partial index":"")+(n.derivedEngine?" · unreviewed "+n.derivedEngine+" output":"")),button("Explore document sections",()=>drillResource(n)))}
+ else if(canIndex(n)){const b=button(indexBusy.has(n.id)?"Indexing…":n.format==="PDF"?"Index PDF text":officeKind(n)==="xlsx"?"Index workbook cells":transcriptKind(n)?"Index caption cues":officeKind(n)?"Index Office text":"Index text content",()=>indexFile(n));b.disabled=indexBusy.has(n.id);parent.append(b,el("small","Explicit local indexing. "+contentBudget(n)))}
+ if(derivedKind(n)&&!indexed.length){
+  const input=el("input");input.type="file";input.accept=".json,application/json";input.hidden=true;input.setAttribute("aria-label","Attach derived content package");
+  const b=button(indexBusy.has(n.id)?"Indexing…":"Attach offline "+(derivedKind(n)==="ocr"?"OCR":"transcript")+" package",()=>input.click());b.disabled=indexBusy.has(n.id);
+  input.onchange=async()=>{const f=input.files?.[0];input.value="";if(!f||indexBusy.has(n.id))return;indexBusy.add(n.id);b.disabled=true;const original=state;
+   try{const result=await readDerived(localHandle(n),f,n);if(graph.nodes.get(n.id)!==n)return;const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=items.length+" unreviewed derived sections attached."}}
+   catch(e){if(state===original)$("status").textContent=e.message}
+   finally{indexBusy.delete(n.id);if(state===original){b.disabled=false;renderDetails()}}};
+  parent.append(b,input,note("Import the JSON package generated by the optional offline helper. The original source SHA-256 must match. Generated text is unreviewed; no automatic execution or upload. See repository setup documentation."));
+ }
 }
 async function indexFile(n){
  if(!canIndex(n)||indexBusy.has(n.id))return;
