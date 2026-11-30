@@ -331,6 +331,8 @@ function applyLayout(mode){
  const ids=graphView().visible,positions=mode==="grouped"?groupedLayout(ids,graph):layout(ids,state.focus);
  change({positions:[...positions],camera:null});
 }
+// Session presentation preference only; no graph history or research data changes.
+let graphToolsOpen=false;
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
  const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin).filter(e=>!state.hiddenEdges.includes(e.id)),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
@@ -349,7 +351,17 @@ function renderGraph(){
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
+ const minus=button("−",()=>zoom(1.25)),plus=button("+",()=>zoom(.8)),fit=button("Fit",()=>{cam=fitted.slice();apply();persist()});
+ minus.setAttribute("aria-label","Zoom out");plus.setAttribute("aria-label","Zoom in");fit.id="fit-graph";
+ const expand=button("Expand selection",()=>navigateResource("expand",state.selected)),collapseButton=button("Collapse selection",()=>collapse(state.selected)),clear=button("Clear preview",clearPreview);
+ expand.disabled=!selected();collapseButton.disabled=!state.expanded.includes(state.selected);clear.disabled=!(state.preview||state.trail.length||state.multi.length||state.edge||state.spotlight);
+ const actions=button("Actions",()=>{const r=actions.getBoundingClientRect();openMenu(state.selected,state.edge,r.left,r.bottom)});
+ const extra=el("div",null,"canvas-extra");extra.id="graph-extra-tools";extra.setAttribute("role","group");extra.setAttribute("aria-label","Additional graph tools");
+ const more=button("More tools",()=>{graphToolsOpen=!graphToolsOpen;updateTools()});
+ more.setAttribute("aria-controls",extra.id);
+ function updateTools(){more.setAttribute("aria-expanded",String(graphToolsOpen));extra.hidden=!graphToolsOpen}
+ extra.append(button("Pinned",showPinned),button("Find path",pathPinned),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
+ updateTools();tools.append(minus,plus,fit,button("Home",reset),expand,collapseButton,clear,actions,more,extra);
  if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}
  const showGuide=!state.focus&&!state.selected&&!state.edge&&!state.scope&&!state.query&&!state.category&&!state.type&&!state.collection&&!state.origin&&state.lens==="Explorer"&&!state.isolate;
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
@@ -861,7 +873,7 @@ function render(){
 }
 function setup(){
  document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu()});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu){closeMenu();return}if(e.target.closest?.("input,textarea,select,button")||state.view!=="graph")return;if(e.key==="Escape")clearPreview();if(e.key.toLowerCase()==="f")document.querySelector(".canvas-tools button:nth-child(3)")?.click()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu){closeMenu();return}if(e.target.closest?.("input,textarea,select,button")||state.view!=="graph")return;if(e.key==="Escape")clearPreview();if(e.key.toLowerCase()==="f")$("fit-graph")?.click()});
  const mobile=matchMedia("(max-width:760px)").matches;if(mobile)$("app").classList.add("no-explorer","no-inspector");
  const toggle=k=>$("app").classList.toggle("no-"+k);
  for(const k of ["explorer","inspector"]){$("hide-"+k).onclick=()=>toggle(k);$("show-"+k).onclick=()=>toggle(k)}
