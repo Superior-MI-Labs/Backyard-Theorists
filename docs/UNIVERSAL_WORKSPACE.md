@@ -1,6 +1,6 @@
 # Nexus as a universal information workspace (design proposal)
 
-Status: architecture direction, not a claim that private connectors, general web browsing, file access or agent execution exist today.
+Status: scoped drilldown and browser-selected local resource exploration implemented; authenticated connectors, general web browsing and agent execution remain design targets.
 
 ## One graph, multiple access boundaries
 The existing canonical publication records, transient public provider data and private research overlay are retained. Extend the resource/provider contract rather than add separate graph engines. A resource carries a provider/account namespace, opaque ID, kind, display metadata, version or retrieval date, provenance, visibility, and capabilities. Relationships identify endpoints, predicate, context, source and origin. Structural containment, retrieved references, inferred suggestions and user proposals remain distinct. A URL is a locator, not necessarily identity. Same-name resources are candidates, never automatically merged. Private resources must never appear in the public catalog, public URLs, shared search indexes, telemetry, or published exports without explicit selection and review.
@@ -33,3 +33,6 @@ Start with deterministic structural and source-backed links. Then add local cand
 7. Carefully scoped interactive browser/action integrations after authority and audit contracts qualify.
 
 No new backend, credential access, full internet crawl or automated account actions are authorized by this design alone. Add infrastructure only where existing static/local capabilities cannot satisfy a concrete requirement.
+
+## Local resource implementation
+The resources module projects browser-selected files and relative folder paths into a bounded, session-private collection (1000 total resource nodes). File references are held in memory; no upload, persistent handle, filesystem traversal, or content extraction beyond the requested preview. Local containment uses the same graph adjacency, distinct origin and directional folder drilldown. Opaque random collection IDs are not public share links. File names never prefill provider searches. Local canvases, pins, citations and proposal endpoints are deliberately not persisted/exported until a durable permission and identity model exists. Research notes remain user-authored private browser state. Browser-selected files must be selected again after reload. The same reader supports text/CSV/Markdown, raster images, sandboxed PDF embedding and native audio/video controls where codecs permit. HTML/SVG/code are inert text, unknown/office/archive formats are download-only, and no scripts or macros are executed. Preview object URLs are revoked on view change. Directory input omits empty folders and may not be available in every browser. No user file is included in the repository or CI; only synthetic fixtures are used.

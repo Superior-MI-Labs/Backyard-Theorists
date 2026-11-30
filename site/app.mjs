@@ -1,3 +1,4 @@
+import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
 import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
@@ -6,6 +7,7 @@ const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const svg=(tag,attrs={},text)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;return n};
 const ICONS={
+ folder:"M3 5h7l3 3h8v13H3z",film:"M3 3h18v18H3z M7 3v18 M17 3v18 M3 8h4 M3 16h4 M17 8h4 M17 16h4",audio:"M9 18V5l11-2v13 M9 18a3 3 0 1 1-3-3h3 M20 16a3 3 0 1 1-3-3h3",
  globe:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2c-7 6-7 14 0 20 M12 2c7 6 7 14 0 20",
  orbit:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M4 17L20 7 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
  history:"M3 11a9 9 0 1 1 3 7 M3 5v6h6 M12 7v5l4 2",
@@ -21,7 +23,7 @@ const ICONS={
 };
 function icon(kind,color){const n=svg("svg",{viewBox:"0 0 24 24",class:"glyph","aria-hidden":"true"});if(color)n.style.color=color;n.append(svg("path",{d:ICONS[kind]||ICONS.file}));return n}
 const appearance=n=>n.type==="claim"&&n.assessment?.assessment==="reference-value"?{label:"Reference value",color:"#54e6cf",icon:"measurement"}:n.type==="claim"&&n.assessment?.assessment==="defined-exact"?{label:"Exact definition",color:"#54e6cf",icon:"measurement"}:TYPES[n.type];
-function nodeIcon(n){return n.type==="material"?(n.format==="Image"?"image":n.format==="Dataset"?"table":"file"):appearance(n).icon}
+function nodeIcon(n){return n.type==="material"||n.type==="local-file"?(n.format==="Image"?"image":n.format==="Dataset"?"table":n.format==="Video"?"film":n.format==="Audio"?"audio":"file"):appearance(n).icon}
 const button=(text,action,cls)=>{const b=el("button",text,cls);b.type="button";b.onclick=action;return b};
 const anchor=(text,url,cls)=>{const a=el("a",text,cls);a.href=url;return a};
 const note=t=>el("p",t,"notice");
@@ -31,6 +33,11 @@ const compact=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const storageKey="backyard-nexus-workspace-v1";
 let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
+const localSets=new Map(),previewURLs=new Set();
+function releasePreviews(){for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
+function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
+function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
+function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0},menu=null,externalBusy=new Set();
 try{local=normalizeResearch(JSON.parse(localStorage.getItem(storageKey)||"null"))}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
@@ -51,6 +58,7 @@ function initial(){
 }
 function hashFor(){
  if(state.view==="discover")return "#discover";
+ if(state.view==="local"||isLocalId(state.tab)&&state.view==="detail"||isLocalId(state.focus)||isLocalId(state.scope?.root))return "#local";
  if(state.view==="submit"||state.view==="policy"||state.view==="notes")return "#"+state.view;
  if(state.view==="detail"&&state.tab){const n=graph.nodes.get(state.tab);if(n?.type==="version")return "#work/"+encodeURIComponent(n.id);return "#node/"+encodeURIComponent(state.tab)}
  if(state.view==="list"){if(state.collection==="foundation")return "#foundation";if(state.type==="work")return "#library"+(state.category?"/"+encodeURIComponent(state.category):"");if(state.type==="topic")return "#codex";if(state.type==="author")return "#authors";return "#results";}
@@ -62,7 +70,7 @@ function store(replace){const hash=hashFor();lastHash=hash;history[replace?"repl
 function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);const clean=canvasState(d);d.scope=clean.scope;d.drillStack=clean.drillStack;return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
- if(["submit","policy","notes","discover"].includes(p)){d.view=p;return d}
+ if(["submit","policy","notes","discover","local"].includes(p)){d.view=p;return d}
  if(p==="work"||p==="node"||(p==="nexus"&&arg)){
   const id=graph.nodes.has(arg)?arg:graph.nodes.has(workId(arg))?workId(arg):null;
   if(id){d.focus=id;d.selected=id;d.visible=[id];d.expanded=[id];if(p!=="nexus"){d.view="detail";d.tab=id}}
@@ -128,7 +136,7 @@ function doSearch(){
  change({view:"graph",scope:null,drillStack:[],focus:ids[0]||null,selected:ids[0]||null,edge:null,visible:[...new Set([...ids,...expanded])].slice(0,LIMIT),expanded:[],preview:null,trail:[],positions:[],spotlight:false,camera:null})
 }
 function reset(){lastNodeClick=null;const d=initial();change(d)}
-function pin(id){if(!id)return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
+function pin(id){if(!id||isLocalId(id))return;local.pins=local.pins.includes(id)?local.pins.filter(v=>v!==id):[...local.pins,id].slice(-LIMIT);saveLocal();if(state.view==="graph")render();else{renderChrome();renderDetails();markSelection()}}
 function showPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(!ids.length){$("status").textContent="No pinned nodes in the current scope.";return}change({view:"graph",scope:null,drillStack:[],visible:graph.neighborhood(ids,{depth:1,historical:state.historical,origin:state.origin}),focus:ids[0],selected:ids[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null})}
 function pathPinned(){const ids=local.pins.filter(id=>graph.inScope(id,state.historical));if(ids.length!==2){$("status").textContent="Pin exactly two nodes in scope to find a shortest path.";return}const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p){$("status").textContent="No path in the selected scope (or traversal limit reached).";return}if(p.length>LIMIT){$("status").textContent="Path exceeds the graph display limit. Refine the scope.";return}change({view:"graph",scope:null,drillStack:[],visible:p,focus:p[0],selected:p[0],edge:null,expanded:[],preview:null,trail:[],positions:[],spotlight:false,isolate:false,camera:null});$("status").textContent="Shortest indexed path · "+(p.length-1)+" steps · association is not evidence"}
 function markSelection(){
@@ -162,13 +170,14 @@ function renderChrome(){
  }
  const foundation=button("",()=>change({view:"list",type:"work",collection:"foundation",query:"",category:"",lens:"Explorer",isolate:false}));foundation.append(icon("network","#54e6cf"),document.createTextNode("Knowledge Foundation"));foundation.setAttribute("aria-pressed",String(state.view==="list"&&state.collection==="foundation"));nav.append(foundation);
  const discover=button("",()=>openDiscovery());discover.append(icon("globe","#93b2ff"),document.createTextNode("Discover external knowledge"));discover.setAttribute("aria-pressed",String(state.view==="discover"));nav.append(discover);
+ const files=button("",()=>change({view:"local"}));files.append(icon("folder","#e8b866"),document.createTextNode("Local files"));files.setAttribute("aria-pressed",String(state.view==="local"));nav.append(files);
  const ws=button("",()=>change({view:"notes"}));ws.append(icon("note"),document.createTextNode("Research workspace"));ws.setAttribute("aria-pressed",String(state.view==="notes"));nav.append(ws);
  const f=$("filters");f.replaceChildren(sub("Knowledge filters"),
   field("Lens",Object.keys(LENSES).map(v=>[v,v]),state.lens,lens=>filterChange({lens})),
   field("Node type",[["","All types"],...Object.entries(TYPES).map(([v,t])=>[v,t.label])],state.type,type=>filterChange({type})),
-  field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"],["external","External providers"]],state.collection,collection=>filterChange({collection})),
+  field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"],["external","External providers"],["local","Session-private files"]],state.collection,collection=>filterChange({collection})),
   field("Domain",[["","All domains"],...[...new Set(Object.values(data.records).map(r=>r.category))].sort().map(v=>[v,v])],state.category,category=>filterChange({category})),
-  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"],["external","Provider relationships"],["private","Private proposals"]],state.origin,origin=>filterChange({origin})),
+  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"],["external","Provider relationships"],["private","Private proposals"],["local","Local containment"]],state.origin,origin=>filterChange({origin})),
   check("Include historical versions",state.historical,historical=>filterChange({historical,visible:state.visible.filter(id=>graph.inScope(id,historical)),focus:graph.inScope(state.focus,historical)?state.focus:null,selected:graph.inScope(state.selected,historical)?state.selected:null,edge:null,tab:graph.inScope(state.tab,historical)?state.tab:null,view:state.view==="detail"?"graph":state.view})),
   check("Isolate matches",state.isolate,isolate=>filterChange({isolate,view:"graph"})));
  const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
@@ -181,7 +190,7 @@ function renderChrome(){
  if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p){for(const id of state.trail.slice(-3)){const v=graph.nodes.get(id);if(v&&id!==state.focus&&id!==state.preview)crumb.append(el("span","›"),button(compact(v.label,20),()=>selectNode(id)))}crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}}
  if(activeEdge())crumb.append(el("span","›"),el("span",REL[activeEdge().type]?.label||activeEdge().type));
  const tabs=$("tabs");tabs.replaceChildren();
- for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["discover","Discover",true],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
+ for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["discover","Discover",true],["local","Local files",state.view==="local"||localSets.size>0],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
   if(!available)continue;const b=button(label,()=>change({view:key}));b.setAttribute("aria-pressed",String(state.view===key));tabs.append(b)
  }
 }
@@ -217,7 +226,7 @@ function provenance(parent,n){
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
-  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":"Derived from the canonical publication structure."));
+  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="private"?"Private, unreviewed relationship. This is your research proposal, not public evidence.":e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":e.origin==="local"?"Containment observed in a browser-selected directory. Session-private.":"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
   info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="private"){d.append(button("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId))),button("Remove private proposal",()=>removeProposal(e.privateId)));}if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
@@ -231,13 +240,14 @@ function renderDetails(){
  if(n.record&&n.type!=="work"){info(d,"Version",n.record.version);info(d,"Domain",n.record.category)}
  if(n.type==="topic")d.append(note("Definitions share a discovery label; they need not mean the same thing."));
  if(n.type==="author")d.append(note("Derived from publication credits. No author biography has been submitted."));
+ if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)))}}
  if(n.type==="material"){
   if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
  }
- const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
+ const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button("Open details",()=>openDetail(n.id)));if(!n.local)actions.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)),button("Drill into neighborhood",()=>drillInto(n.id)));if(state.multi.length===2)actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ if(!n.local)actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));actions.append(button(n.type==="local-folder"?"Drill into folder":"Drill into neighborhood",()=>drillResource(n)));if(state.multi.length===2&&!state.multi.some(isLocalId))actions.append(button("Propose private relationship",()=>editProposal(...state.multi)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
@@ -250,10 +260,11 @@ function graphView(){
  const allowed=new Set((scoped||matches?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
  return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate||scoped?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
 }
-function drillInto(id,group=null,label="All relationships"){
+function drillResource(n){if(n.type==="local-folder"){const e=graph.neighbors(n.id).find(v=>v.edge.type==="local-contains"&&v.edge.from===n.id)?.edge;drillInto(n.id,e?relationGroup(e):JSON.stringify(["local","local-contains",""]),"Folder contents","outgoing")}else drillInto(n.id)}
+function drillInto(id,group=null,label="All relationships",direction=null){
  if(!graph.nodes.has(id))return;
  if(state.drillStack.length>=8){$("status").textContent="Drilldown depth limit reached; return to a parent before drilling further.";return}
- const root=graph.nodes.get(id),scope={root:id,group};
+ const root=graph.nodes.get(id),scope={root:id,group,...(direction==="outgoing"?{direction}:{})};
  const frame={label:state.scope?graph.nodes.get(state.scope.root)?.label||state.scope.root:"Parent canvas",state:canvasState(state,false)};
  const roots=drillMembers(graph,scope,{historical:true,origin:""});
  change({view:"graph",scope,drillStack:[...state.drillStack,frame],focus:id,selected:id,edge:null,visible:roots,expanded:[],preview:null,trail:[],multi:[],hidden:[],hiddenEdges:[],positions:[],camera:null,spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false});
@@ -334,8 +345,9 @@ function detailsList(s,n,title,types){
 }
 function renderDetail(){
  const n=graph.nodes.get(state.tab);if(!n){sheet("No selection","Choose a node to open its details.");return}
- const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
- if(n.type==="material"){renderMaterial(s,n);return}
+ const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material"||n.type==="local-file");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)));if(!n.local)bar.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
+ if(n.type==="material"||n.type==="local-file"){renderMaterial(s,n);return}
+ if(n.type==="local-folder"){s.append(note("Browser-selected folder contents. No filesystem scanning or uploading."),button("Drill into folder",()=>drillResource(n)));const children=graph.neighbors(n.id).filter(v=>v.edge.type==="local-contains"&&v.edge.from===n.id).map(v=>v.node);s.append(heading("Contents · "+children.length));const list=el("div");let shown=0;const more=button("Show more files",()=>append());function append(){for(const child of children.slice(shown,shown+50))list.append(nodeRow(child,()=>openDetail(child.id)));shown+=50;more.hidden=shown>=children.length}s.append(list,more);append();return}
  s.append(el("p",n.description||""));if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){
   const versions=graph.versions(n.work);s.append(note("Publication is not endorsement. Historical versions retain their original definitions and claims."),heading("Version history"));
@@ -356,13 +368,16 @@ async function readBounded(url){
 }
 function csvRows(text,max=201){const rows=[];let row=[],field="",quoted=false;const push=()=>{row.push(field);field=""};for(let i=0;i<text.length&&rows.length<max;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===","){push()}else if(!quoted&&(c==="\n"||c==="\r")){if(c==="\r"&&text[i+1]==="\n")i++;push();rows.push(row);row=[]}else field+=c}if((field||row.length)&&rows.length<max&&!quoted){push();rows.push(row)}return rows}
 async function renderMaterial(s,n){
- s.append(el("p",n.item.rights,"muted"),anchor("Open original / download ↗",n.url,"card"));
- if(n.format==="PDF"){const f=el("iframe",null,"preview pdf");f.title=n.label;f.src=n.url;s.append(f,note("If your browser does not support embedded PDFs, use Open original."));return}
- if(n.format==="Image"){const v=el("div",null,"preview image-view"),im=el("img");im.src=n.url;im.alt=n.label;const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);return}
+ const file=n.local?localHandle(n):null;
+ if(n.local){s.append(note("Local preview · session only · never uploaded"),button("Download local original",()=>downloadLocal(n)));if(!file){s.append(note("Select this file again to preview it."));return}if(!n.mime){s.append(note("No safe built-in preview for this file format. Download and open with an appropriate local application."));return}}
+ else s.append(el("p",n.item.rights,"muted"),anchor("Open original / download ↗",n.url,"card"));
+ if(n.format==="PDF"){const f=el("iframe",null,"preview pdf");f.title=n.label;if(n.local)f.setAttribute("sandbox","");f.src=n.local?localPreviewURL(n):n.url;s.append(f,note("If your browser does not support embedded PDFs, use the original file."));return}
+ if(n.format==="Video"||n.format==="Audio"){const media=el(n.format==="Video"?"video":"audio",null,"preview media-player");media.controls=true;media.preload="metadata";media.src=localPreviewURL(n);s.append(media,note("Playback depends on your browser's supported codecs. No remote player or service is used."));return}
+ if(n.format==="Image"){const v=el("div",null,"preview image-view"),im=el("img");im.src=n.local?localPreviewURL(n):n.url;im.alt=n.label;const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);return}
  const preview=el("div","Loading preview…","preview");s.append(preview);const epoch=renderEpoch;
- try{const res=await readBounded(n.url);if(epoch!==renderEpoch||!preview.isConnected)return;preview.replaceChildren();
+ try{const res=n.local?{text:await file.slice(0,MAX_PREVIEW).text(),truncated:file.size>MAX_PREVIEW}:await readBounded(n.url);if(epoch!==renderEpoch||!preview.isConnected)return;preview.replaceChildren();
   if(n.format==="Dataset"){const rows=csvRows(res.text),wrap=el("div",null,"table-wrap"),table=el("table",null,"data-table");for(let i=0;i<rows.length;i++){const tr=el("tr");for(const value of rows[i].slice(0,80))tr.append(el(i===0?"th":"td",value));table.append(tr)}wrap.append(table);preview.append(wrap,note("Preview up to 200 data rows and 80 columns. Download the original for the complete dataset."))}
-  else{preview.append(el("pre",res.text,"text-preview"));if(n.format==="Markdown")preview.prepend(note("Inert Markdown source preview; no embedded scripts or remote images."))}
+  else{preview.append(el("pre",res.text,"text-preview"));if(n.format==="Markdown"||n.local)preview.prepend(note("Inert source preview; embedded scripts, markup and remote images are not executed."))}
   if(res.truncated)preview.append(note("Preview limited to 1 MiB. Open the original for all content."));
  }catch{if(preview.isConnected)preview.textContent="Preview unavailable. Open the original file."}
 }
@@ -413,7 +428,7 @@ function removeProposal(id){
  graph.setPrivateRelations(local.relations);saveLocal();if(state.edge&&!graph.edges.has(state.edge))state.edge=null;render();
 }
 function editProposal(from,to,existing=null){
- const a=graph.nodes.get(from),b=graph.nodes.get(to);if(!a||!b||from===to)return;
+ const a=graph.nodes.get(from),b=graph.nodes.get(to);if(!a||!b||from===to||a.local||b.local)return;
  const dialog=el("dialog",null,"proposal-dialog"),form=el("form");form.method="dialog";
  form.append(heading(existing?"Edit private relationship":"Propose a private relationship"),note("Only your browser workspace stores this proposal. It is not published, assessed, or sent to external APIs."));
  const direction=field("Direction",[[from,a.label+" → "+b.label],[to,b.label+" → "+a.label]],from,()=>{});form.append(direction);
@@ -475,10 +490,10 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action("Drill into neighborhood",()=>drillInto(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action(n.type==="local-folder"?"Drill into folder":"Drill into neighborhood",()=>drillResource(n));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));if(!n.local){action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));}action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));if(e.origin==="private")action("Edit private proposal",()=>editProposal(e.from,e.to,local.relations.find(p=>p.id===e.privateId)));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
  else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});if(state.drillStack.length)action("Return to parent canvas",()=>returnDrill());action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
- if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
+ if(ids.length>1){if(!ids.some(isLocalId))action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({scope:null,drillStack:[],visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2&&!ids.some(isLocalId)){action("Propose private relationship",()=>editProposal(ids[0],ids[1]));}if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({scope:null,drillStack:[],visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
 }
@@ -507,9 +522,26 @@ function renderDiscovery(){
  const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
 }
+function renderLocal(){
+ const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
+ s.append(note("Files and relative directory names remain in this browser session. They are not uploaded, indexed remotely or included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
+ for(const directory of [false,true]){
+  const input=el("input");input.type="file";input.multiple=true;input.hidden=true;if(directory)input.setAttribute("webkitdirectory","");
+  input.setAttribute("aria-label",directory?"Select local directory":"Select local files");
+  input.onchange=()=>{try{const batch=localCollection(input.files,{directory});graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent=batch.nodes.length+" private resource nodes added."}catch(e){$("status").textContent=e.message}finally{input.value=""}};
+  s.append(button(directory?"Choose folder":"Choose files",()=>input.click()),input);
+ }
+ s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
+ for(const b of localSets.values()){
+  const root=graph.nodes.get(b.root),card=el("div",null,"card");
+  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",b.handles.size+" files · "+b.nodes.length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);change({...defaults(),view:"local"})}));
+  s.append(card)
+ }
+ if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
+}
 function render(){
- closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
- if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
+ releasePreviews();closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
+ if(state.view==="local")renderLocal();else if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
 }
 function setup(){
  document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu()});
@@ -522,7 +554,7 @@ function setup(){
  $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.trail=[];state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
  window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
- if(history.state?.nexus){const old=history.state.state;const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}else state=fromHash();
+ if(history.state?.nexus){const old=history.state.state;if((old?.view==="graph"||old?.view==="detail")&&hasLocalState(old)){state=initial();state.view="local";step=0;maxStep=0}else{const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}}else state=fromHash();
  store(true);render()
 }
 fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);graph.setPrivateRelations(local.relations);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});

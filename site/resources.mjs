@@ -50,6 +50,7 @@ export function previewBlob(file,node){
 }
 export function hasLocalState(v){
  if(!v||typeof v!=="object")return false;
- const all=[v,...(Array.isArray(v.drillStack)?v.drillStack.map(f=>f.state):[])];
- return all.some(s=>s&&([s.focus,s.selected,s.preview,s.tab,s.scope?.root,...(s.visible||[]),...(s.expanded||[]),...(s.trail||[]),...(s.multi||[]),...(s.hidden||[]),...(s.positions||[]).map(p=>p[0])].some(isLocalId)||(s.hiddenEdges||[]).some(e=>typeof e==="string"&&e.includes("local:"))));
+ const all=[v,...(Array.isArray(v.drillStack)?v.drillStack.map(f=>f?.state):[])];
+ const arr=v=>Array.isArray(v)?v:[];
+ return all.some(s=>s&&([s.focus,s.selected,s.preview,s.tab,s.scope?.root,...arr(s.visible),...arr(s.expanded),...arr(s.trail),...arr(s.multi),...arr(s.hidden),...arr(s.positions).map(p=>p?.[0])].some(isLocalId)||arr(s.hiddenEdges).some(e=>typeof e==="string"&&e.includes("local:"))));
 }
