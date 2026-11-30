@@ -7,7 +7,7 @@ export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
  author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
  concept:{label:"Definition",color:"#66cef9",icon:"brain"},claim:{label:"Claim",color:"#f5bf69",icon:"claim"},
- material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"},external:{label:"External knowledge",color:"#93b2ff",icon:"globe"}, "local-folder":{label:"Private folder",color:"#e8b866",icon:"folder"},"local-file":{label:"Private file",color:"#c1a8ff",icon:"file"},"local-section":{label:"Private section",color:"#78c9bd",icon:"note"}
+ material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"},external:{label:"External knowledge",color:"#93b2ff",icon:"globe"}, "local-folder":{label:"Private folder",color:"#e8b866",icon:"folder"},"local-file":{label:"Private file",color:"#c1a8ff",icon:"file"},"local-section":{label:"Private section",color:"#78c9bd",icon:"note"},"local-remote":{label:"Private account resource",color:"#efa0cf",icon:"file"}
 };
 export const REL={
  contains:{color:"#7186a8",label:"Contains",origin:"structural"},
@@ -21,7 +21,7 @@ export const REL={
 };
 export const LENSES={
  Explorer:[],Research:["work","version","topic","concept","claim","material","source","external"],Learning:["topic","concept","claim","material","source","external"],
- Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source","local-folder","local-file","local-section"]
+ Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source","local-folder","local-file","local-section","local-remote"]
 };
 export const LIMIT=100;
 const labelKey=k=>k.split(":").at(-1).replaceAll("-"," ");
@@ -95,7 +95,7 @@ export function makeGraph(data){
  }
  function ingestLocal(batch){
   const incoming=new Map((batch.nodes||[]).map(n=>[n.id,n]));
-  if(incoming.size!==batch.nodes.length||!incoming.has(batch.root)||[...incoming.values()].some(n=>!isLocalId(n.id)||n.collectionId!==batch.collection||!n.id.startsWith("local:"+batch.collection+":")||!n.local||n.collection!=="local"||!["local-folder","local-file"].includes(n.type)||nodes.has(n.id)))throw Error("Invalid local resource collection");
+  if(incoming.size!==batch.nodes.length||!incoming.has(batch.root)||[...incoming.values()].some(n=>!isLocalId(n.id)||n.collectionId!==batch.collection||!n.id.startsWith("local:"+batch.collection+":")||!n.local||n.collection!=="local"||!["local-folder","local-file","local-remote"].includes(n.type)||nodes.has(n.id)))throw Error("Invalid local resource collection");
   if([...nodes.values()].filter(n=>n.local).length+incoming.size>LOCAL_LIMIT)throw Error("Session local resource limit reached. Remove a collection first.");
   for(const e of batch.edges||[])if(e.type!=="local-contains"||e.origin!=="local"||incoming.get(e.from)?.type!=="local-folder"||!incoming.has(e.to)||e.from===e.to)throw Error("Invalid local containment");
   for(const n of incoming.values()){node(n);reindex(n)}

@@ -21,3 +21,6 @@ python3 pipeline/vendor_pdf.py
 python3 -m http.server 8000 --directory dist
 ```
 Canonical records: knowledge/publications/<version-id>/record.json. Approved assets live beside records. Site and indexes are generated; do not hand-edit them. See docs/ARCHITECTURE.md and docs/INTAKE.md. Configure Settings → Pages → Source → GitHub Actions to deploy. The published URRT archive and Knowledge Foundation are live. The repository path is retained to preserve permanent Pages citations; see docs/NEXUS.md.
+
+## Private connectors (local prototype)
+See [local connector setup](docs/CONNECTORS.md) and [AI investigation direction](docs/AI_INVESTIGATIONS.md). Account metadata import is restricted to a loopback-hosted Nexus instance; public Pages does not request OAuth credentials.

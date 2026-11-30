@@ -2,6 +2,7 @@ import {canIndex,extractContent,contentBudget,officeKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {can} from "./capabilities.mjs";
+import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES} from "./research.mjs";
 import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
@@ -253,7 +254,7 @@ function renderDetails(){
  if(n.record&&n.type!=="work"){info(d,"Version",n.record.version);info(d,"Domain",n.record.category)}
  if(n.type==="topic")d.append(note("Definitions share a discovery label; they need not mean the same thing."));
  if(n.type==="author")d.append(note("Derived from publication credits. No author biography has been submitted."));
- if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)));if(state.view!=="detail")appendIndexAction(d,n)}if(n.type==="local-section"){d.append(button("Open parent document",()=>openDetail(n.parent)));if(state.view!=="detail")appendContentSummary(d,n)}}
+ if(n.local){d.append(note("Session-private resource. File contents stay on this device and are never sent to providers."));if(n.connector){info(d,"Connector",n.connector);info(d,"Snapshot retrieved",n.retrieved);d.append(note("Imported metadata only; not a live account connection."))}if(n.type==="local-file"){info(d,"Size",n.size.toLocaleString()+" bytes");if(n.modified)info(d,"Modified",new Date(n.modified).toLocaleString());d.append(button("Download local original",()=>downloadLocal(n)));if(state.view!=="detail")appendIndexAction(d,n)}if(n.type==="local-section"){d.append(button("Open parent document",()=>openDetail(n.parent)));if(state.view!=="detail")appendContentSummary(d,n)}}
  if(n.type==="material"){
   if(n.format==="Image"){const im=el("img");im.src=n.url;im.alt=n.label;im.style.maxWidth="100%";im.loading="lazy";d.append(im)}
   d.append(anchor("Open original / download ↗",n.url));info(d,"Rights",n.item.rights);
@@ -361,8 +362,8 @@ function renderDetail(){
  const s=sheet(n.label,appearance(n).label+(n.format?" · "+n.format:""),n.type==="material"||n.type==="local-file");const bar=el("div",null,"actions");bar.append(button("Explore in Nexus",()=>navigate(n.id)));if(!n.local)bar.append(button(local.pins.includes(n.id)?"Unpin":"Pin",()=>{pin(n.id);renderDetail()}));s.append(bar);
  if(n.type==="material"||n.type==="local-file"){if(n.local)appendIndexAction(s,n);renderMaterial(s,n);return}
  if(n.type==="local-section"){s.append(note("Private extracted text; the original file is authoritative."),el("p",n.description+" · "+n.source),button("Open parent document",()=>openDetail(n.parent)),el("pre",n.text,"text-preview"));appendContentSummary(s,n);return}
- if(n.type==="local-folder"){s.append(note("Browser-selected folder contents. No filesystem scanning or uploading."),button("Drill into folder",()=>drillResource(n)));const children=graph.neighbors(n.id).filter(v=>v.edge.type==="local-contains"&&v.edge.from===n.id).map(v=>v.node);s.append(heading("Contents · "+children.length));const list=el("div");let shown=0;const more=button("Show more files",()=>append());function append(){for(const child of children.slice(shown,shown+50))list.append(nodeRow(child,()=>openDetail(child.id)));shown+=50;more.hidden=shown>=children.length}s.append(list,more);append();return}
- s.append(el("p",n.description||""));if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
+ if(n.type==="local-folder"){s.append(note(n.connector?"Imported read-only account metadata. No live access or account actions.":"Browser-selected folder contents. No filesystem scanning or uploading."),button("Drill into folder",()=>drillResource(n)));const children=graph.neighbors(n.id).filter(v=>v.edge.type==="local-contains"&&v.edge.from===n.id).map(v=>v.node);s.append(heading("Contents · "+children.length));const list=el("div");let shown=0;const more=button("Show more files",()=>append());function append(){for(const child of children.slice(shown,shown+50))list.append(nodeRow(child,()=>openDetail(child.id)));shown+=50;more.hidden=shown>=children.length}s.append(list,more);append();return}
+ s.append(el("p",n.description||""));if(n.type==="local-remote"){s.append(note("Private imported metadata · "+n.connector+" · "+n.retrieved+". No original content or live account access."));return}if(typeof n.source==="string")s.append(sub("Source"),el("p",n.source));provenance(s,n);if(n.kind)s.append(note("Claim type: "+n.kind+". Not a verified truth rating."));
  if(n.type==="work"||n.type==="version"){
   const versions=graph.versions(n.work);s.append(note("Publication is not endorsement. Historical versions retain their original definitions and claims."),heading("Version history"));
   for(const v of versions){const c=el("div",null,"card");c.append(nodeRow(graph.nodes.get(v.id),()=>openDetail(v.id)),el("small",v.version+" · published "+v.published+(graph.current.has(v.id)?" · current":"")),el("p",v.summary));s.append(c)}
@@ -614,11 +615,16 @@ function renderLocal(){
   input.onchange=()=>{try{const batch=localCollection(input.files,{directory});graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent=batch.nodes.length+" private resource nodes added."}catch(e){$("status").textContent=e.message}finally{input.value=""}};
   s.append(button(directory?"Choose folder":"Choose files",()=>input.click()),input);
  }
+ const connector=el("div");connector.append(heading("Private account metadata"),note("Local connector prototype: import explicitly exported Gmail or Drive metadata. No credentials or live account access in the browser. Use a loopback-hosted Nexus instance; do not upload private snapshots to public hosting."));
+ if(connectorImportEnabled()){const input=el("input");input.type="file";input.accept=".json,application/json";input.hidden=true;input.setAttribute("aria-label","Import private metadata snapshot");
+ input.onchange=async()=>{const file=input.files?.[0];input.value="";if(!file)return;const original=state;try{const batch=await readSnapshot(file);if(state!==original)return;graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent="Private metadata imported: "+batch.nodes.length+" nodes."}catch(e){if(state===original)$("status").textContent=e.message}};
+ connector.append(button("Import private metadata",()=>input.click()),input)}
+ s.append(connector);
  const remembered=el("div");remembered.append(heading("Remembered file references"));s.append(remembered);renderRemembered(remembered);
  s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
  for(const b of localSets.values()){
   const root=graph.nodes.get(b.root),card=el("div",null,"card");
-  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",b.handles.size+" files · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);privateHistory.clear();change({...defaults(),view:"local"})}));
+  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",(b.connector?"Imported account metadata":b.handles.size+" files")+" · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);privateHistory.clear();change({...defaults(),view:"local"})}));
   s.append(card)
  }
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
