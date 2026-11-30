@@ -140,6 +140,17 @@ try{
   const payload=a==="wbsearchentities"?{search:[{id:"Q123",label:"Fixture external entity",description:"Fixture only"}]}:ids==="Q123"?{entities:{Q123:{id:"Q123",lastrevid:321,labels:{en:{value:"Fixture external entity"}},claims:{P31:[{id:"Q123$test",rank:"normal",mainsnak:{datavalue:{value:{id:"Q124"}}}}]}}}}:{entities:{Q124:{labels:{en:{value:"Fixture neighbor"}}},P31:{labels:{en:{value:"instance of"}}}}};
   await route.fulfill({json:payload,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}})
  });
+ // Graph operation uses the same public provider controls, without automatic ingestion.
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ const graphOperation=page.getByRole("region",{name:"Graph search operation"});await graphOperation.waitFor();
+ await graphOperation.getByText("Select public providers",{exact:true}).click();
+ await graphOperation.getByLabel("Wikipedia (English)",{exact:true}).uncheck();
+ await graphOperation.getByLabel("D&D 5e SRD (2014)",{exact:true}).uncheck();
+ await graphOperation.getByRole("searchbox",{name:"External search"}).fill("fixture");
+ await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
+ await graphOperation.getByText("Fixture external entity",{exact:true}).waitFor();assert.equal(await page.locator('[data-node="external:wikidata:Q123"]').count(),0);
+ await graphOperation.getByRole("button",{name:"Add to canvas",exact:true}).click();
+ await page.locator('[data-node="external:wikidata:Q123"]').waitFor();assert.equal(await graphOperation.isVisible(),false);
  await page.getByRole("button",{name:"Discover external knowledge",exact:true}).click();
  await page.getByLabel("Wikipedia (English)",{exact:true}).uncheck();
  await page.getByLabel("D&D 5e SRD (2014)",{exact:true}).uncheck();

@@ -80,3 +80,6 @@ Presentation refinement: zoom-dependent image decorations and bounded inert text
 
 ## Unified interaction foundation
 Public discovery exposes one typed parameter descriptor, validator and bounded candidate operation shared by human discovery and authorized AI discovery. Candidate retrieval is separate from ingestion; the human explicitly adds results and AI operates within its existing session budget. This is the first operation contract for future interactive graph controls, not a persisted operation node or workflow executor. See [development roadmap](ROADMAP.md) for milestone review gates.
+
+## Graph-local operation surface
+The graph toolbar can open a bounded public discovery control surface without replacing the graph. The dedicated discovery screen and this surface reuse the same form renderer, discovery state, typed parameters and candidate retrieval. Form parameters are not inferred from private selection or local search. Results remain candidates until the user adds one to the canvas through existing navigation. Explicit cancellation prevents late results from appearing, but cannot undo already-issued provider requests. Operation controls remain presentation state, not canonical graph resources. Spatial operation placement and connected result groups are subsequent work.

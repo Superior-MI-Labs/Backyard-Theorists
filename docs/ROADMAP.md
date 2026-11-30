@@ -21,3 +21,5 @@ Initial phases 1–2 are implemented in main through PR #33. Production deployme
 - Operations are distinct from resources. Parameter controls and results may be projected into the graph, but are not arbitrary executable scripts.
 - Public/private scope, caller authorization, explicit network access, cancellation and bounded execution remain mandatory.
 - Batch related changes, require full qualification and review deployed behavior at milestones. Avoid new dependencies and parallel subsystems unless demonstrated necessary.
+
+Phase 3 increment: a graph-local public discovery operation surface shares the existing discovery form, state and candidate retrieval with the dedicated discovery view. It is not yet a spatial operation node or connected result collection. User submission and candidate ingestion remain explicit. Cancellation discards late results; an already issued provider request may still complete.
