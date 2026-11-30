@@ -34,3 +34,17 @@ test("section nodes are searchable, idempotent and removed with collection",asyn
  assert.equal(g.neighbors(s.id).filter(v=>v.edge.type==="local-reference").length,1);assert.equal(g.nodes.get("source:ref").assessment,undefined);
  g.removeLocal(collection);assert.equal(g.nodes.size,1);assert.equal(g.edges.size,0);assert.equal(JSON.stringify(data),before);
 });
+
+test("cross-document candidates use shared terms and exact references, not same-file sections",async()=>{
+ const b=localCollection([file("# First\nQuantum coherence https://doi.org/10.1234/abc"),file("# Second\nQuantum coherence 10.1234/ABC"),file("# Unrelated\nMarine ecology")],{collection});
+ const g=makeGraph({records:{},current:[],sources:{}});g.ingestLocal(b);
+ const ids=[];
+ for(const n of b.nodes.filter(n=>n.type==="local-file"))ids.push(g.ingestSections(n.id,await extractContent(b.handles.get(n.id),n))[0].id);
+ const m=g.contentMatches(ids[0]).documents;
+ assert.equal(m.length,1);assert.equal(m[0].id,ids[1]);assert.ok(m[0].refs.includes("doi:10.1234/abc"));assert.ok(m[0].terms.includes("coherence"));
+ assert.equal(g.neighbors(ids[0]).filter(v=>v.edge.type==="local-shared").length,0);
+ g.linkSharedContent(ids[0],ids[1]);g.linkSharedContent(ids[1],ids[0]);
+ assert.equal(g.neighbors(ids[0]).filter(v=>v.edge.type==="local-shared").length,1);
+ assert.throws(()=>g.linkSharedContent(ids[0],ids[2]));
+ g.removeLocal(collection);assert.deepEqual(g.contentMatches(ids[0]).documents,[]);assert.equal(g.edges.size,0);
+});

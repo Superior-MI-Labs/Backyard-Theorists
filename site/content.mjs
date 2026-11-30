@@ -1,6 +1,8 @@
 // Local, deterministic content projection. No network, execution or inference of truth.
 export const CONTENT_BYTES=128*1024, SECTION_CHARS=4096, SECTION_LIMIT=32;
-export const canIndex=n=>n?.type==="local-file"&&n.mime==="text/plain";
+export const PDF_BYTES=16*1024*1024, PDF_PAGES=16;
+export const canIndex=n=>n?.type==="local-file"&&(n.mime==="text/plain"||n.format==="PDF");
+export const contentBudget=n=>n.format==="PDF"?"PDF text: up to 16 MiB input, 16 pages and 32 sections; no OCR.":"UTF-8 text: up to 128 KiB and 32 sections.";
 const title=s=>s.replace(/^#{1,6}\s+/,"").trim().slice(0,100);
 const heading=s=>/^#{1,6}\s+\S/.test(s);
 export function sections(text){
@@ -40,7 +42,8 @@ export function referenceMentions(text){
  return refs;
 }
 export async function extractContent(file,node){
- if(!canIndex(node)||!file)throw Error("Content indexing supports selected plain-text formats only.");
+ if(!canIndex(node)||!file)throw Error("Unsupported content format");
+ if(node.format==="PDF"){const {extractPdf}=await import("./pdf-content.mjs");return extractPdf(file)}
  const bytes=await file.slice(0,CONTENT_BYTES).arrayBuffer(),text=new TextDecoder().decode(bytes,{stream:file.size>CONTENT_BYTES});
  const result=sections(text);
  return {sections:result.sections.map(s=>({...s,references:referenceMentions(s.text)})),truncated:file.size>CONTENT_BYTES||result.truncated,bytes:bytes.byteLength};
@@ -78,4 +81,29 @@ export function exactReferences(section,nodes,limit=24){
   if(out.length>=limit)break;
  }
  return out;
+}
+
+// Incremental postings, scoped to indexed private sections. No all-pairs graph.
+const STOP=new Set("about above after again also among and are because been before being between both can could does each first from have having here into just like more most much must only other over same should some such than that their them then there these they this those through under until upon using very was were what when where which while will with would your page section document text figure table".split(" "));
+const words=s=>[...new Set((s.toLowerCase().match(/[\p{L}][\p{L}\p{N}-]{3,39}/gu)||[]).filter(w=>!STOP.has(w)))].slice(0,256);
+export function createSectionIndex(){
+ const postings=new Map(),entries=new Map();
+ function remove(id){const e=entries.get(id);if(!e)return;for(const k of e.keys){const set=postings.get(k);set.delete(id);if(!set.size)postings.delete(k)}entries.delete(id)}
+ function add(n){remove(n.id);const refs=[...new Set((n.references||[]).map(r=>referenceKey(r.value)).filter(Boolean))].slice(0,24),terms=words(n.text||"");
+  const keys=[...refs.map(v=>"r:"+v),...terms.map(v=>"t:"+v)];entries.set(n.id,{parent:n.parent,keys});
+  for(const k of keys){if(!postings.has(k))postings.set(k,new Set());postings.get(k).add(n.id)}
+ }
+ function related(id,limit=12){
+  const origin=entries.get(id);if(!origin)return [];
+  const scores=new Map();
+  for(const k of origin.keys){const set=postings.get(k);if(!set)continue;
+   if(k.startsWith("t:")&&set.size>Math.max(8,Math.ceil(entries.size*.4)))continue;
+   for(const target of set){if(target===id||entries.get(target).parent===origin.parent)continue;
+    if(!scores.has(target))scores.set(target,{id:target,refs:[],terms:[],score:0});
+    const v=scores.get(target);if(k.startsWith("r:")){v.refs.push(k.slice(2));v.score+=10}else{v.terms.push(k.slice(2));v.score+=1/Math.sqrt(set.size)}
+   }
+  }
+  return [...scores.values()].filter(v=>v.refs.length||v.terms.length>=2).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).slice(0,limit).map(v=>({id:v.id,refs:v.refs.slice(0,8).sort(),terms:v.terms.slice(0,8).sort()}));
+ }
+ return {add,remove,related};
 }

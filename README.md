@@ -16,6 +16,8 @@ Science, philosophy, mathematics, engineering, movie and game theories, lore, wo
 ```sh
 python3 -m unittest discover -s tests
 python3 pipeline/build.py
+npm install --no-save --package-lock=false --ignore-scripts --omit=optional pdfjs-dist@6.5.438
+python3 pipeline/vendor_pdf.py
 python3 -m http.server 8000 --directory dist
 ```
 Canonical records: knowledge/publications/<version-id>/record.json. Approved assets live beside records. Site and indexes are generated; do not hand-edit them. See docs/ARCHITECTURE.md and docs/INTAKE.md. Configure Settings → Pages → Source → GitHub Actions to deploy. The published URRT archive and Knowledge Foundation are live. The repository path is retained to preserve permanent Pages citations; see docs/NEXUS.md.
