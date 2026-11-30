@@ -114,12 +114,13 @@ def complete(value, env, transport=upstream):
 
 class Gateway(ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, address, handler, *, env=None, transport=upstream, directory=ROOT):
+    def __init__(self, address, handler, *, env=None, transport=upstream, directory=ROOT, account=None):
         super().__init__(address, handler)
         self.env = os.environ if env is None else env
         self.transport = transport
         self.directory = Path(directory).resolve()
         self.origin = "http://127.0.0.1:" + str(self.server_port)
+        self.account = account
         self.remaining = MAX_CALLS
         self.lock = threading.Lock()
         self.slot = threading.BoundedSemaphore(1)
@@ -168,7 +169,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not self.allowed_host() or self.headers.get("Origin") != self.server.origin or self.headers.get("X-Nexus-Request") != "1":
             self.send_json(403, {"error": "Same-origin local request required"})
             return
-        if self.path != "/api/nexus/chat" or self.headers.get("Content-Type") != "application/json" or self.headers.get("Transfer-Encoding"):
+        if self.path not in {"/api/nexus/chat","/api/nexus/account"} or self.headers.get("Content-Type") != "application/json" or self.headers.get("Transfer-Encoding"):
             self.send_json(400, {"error": "Invalid request"})
             return
         try:
@@ -176,7 +177,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < length <= MAX_BODY:
                 raise RequestError("Request size")
             value = json.loads(self.rfile.read(length))
-            prepare(value, self.server.env)
+            if self.path == "/api/nexus/chat":
+                prepare(value, self.server.env)
         except Exception:
             self.send_json(400, {"error": "Invalid or unconfigured inference request"})
             return
@@ -184,6 +186,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(429, {"error": "One request at a time"})
             return
         try:
+            if self.path == "/api/nexus/account":
+                if self.server.account is None:
+                    self.send_json(404, {"error":"No authorized account"})
+                    return
+                try:
+                    result = self.server.account.execute(value,self.headers.get("X-Nexus-Pairing"))
+                except PermissionError:
+                    self.send_json(403, {"error":"Pairing invalid, expired or budget exhausted"})
+                    return
+                except Exception:
+                    self.send_json(502, {"error":"Account operation unavailable"})
+                    return
+                self.send_json(200,result)
+                return
             with self.server.lock:
                 if self.server.remaining <= 0:
                     self.send_json(429, {"error": "Process request budget reached"})
@@ -201,12 +217,44 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--connector", choices=["gmail","drive"])
+    parser.add_argument("--client", help="Desktop OAuth client outside repository")
     args = parser.parse_args()
+    if bool(args.connector) != bool(args.client):
+        parser.error("--connector and --client must be supplied together")
     if not ROOT.is_dir():
         parser.error("Build dist first")
-    with Gateway(("127.0.0.1", args.port), Handler) as server:
-        print("Nexus companion: " + server.origin + " · public hosted requests only · 48-request process cap")
-        server.serve_forever()
+    account = None
+    if args.connector:
+        # Running as a module keeps one import path for the connector implementation.
+        from runtime.connector import authorize, local_path, bounded
+        from runtime.live_account import LiveAccount
+        try:
+            creds, session, get = authorize(args.connector, local_path(args.client))
+        except Exception:
+            raise SystemExit("Connector authorization unavailable")
+        try:
+            profile = get("/gmail/v1/users/me/profile", {"fields":"emailAddress"}) if args.connector == "gmail" else get("/drive/v3/about", {"fields":"user(emailAddress)"}).get("user",{})
+            address = profile.get("emailAddress")
+            if not address:
+                raise ValueError("Account identity unavailable")
+            print("Selected account: " + bounded(address,254))
+            if input("Type READ to authorize up to five metadata refreshes for this account: ") != "READ":
+                session.close()
+                return
+            account = LiveAccount(args.connector,get,session.close)
+            print("Private pairing code (expires in 15 minutes): " + account.secret)
+            del creds
+        except Exception:
+            session.close()
+            raise SystemExit("Connector authorization unavailable")
+    try:
+        with Gateway(("127.0.0.1", args.port), Handler,account=account) as server:
+            print("Nexus companion: " + server.origin + " · 48 hosted requests per process")
+            server.serve_forever()
+    finally:
+        if account:
+            account.disconnect()
 
 if __name__ == "__main__":
     main()

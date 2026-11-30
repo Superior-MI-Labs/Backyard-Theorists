@@ -128,6 +128,23 @@ def transport(token, provider):
             return result
     return session, get
 
+def authorize(provider, client):
+    config = json.loads(client.read_text())
+    installed = config.get("installed", {})
+    if installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/auth" and installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/v2/auth":
+        raise ValueError("Expected Google Desktop OAuth client")
+    if installed.get("token_uri") != "https://oauth2.googleapis.com/token":
+        raise ValueError("Unexpected OAuth token endpoint")
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    scope = SCOPES[provider]
+    flow = InstalledAppFlow.from_client_config({"installed": installed}, scopes=[scope], autogenerate_code_verifier=True)
+    creds = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True,
+                                  timeout_seconds=120, access_type="online", prompt="select_account")
+    if set(creds.granted_scopes or creds.scopes or []) != {scope}:
+        raise ValueError("Unexpected OAuth scope grant")
+    session, get = transport(creds.token, provider)
+    return creds, session, get
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=SCOPES)
@@ -140,20 +157,7 @@ def main():
     client, output = local_path(args.client), local_path(args.output)
     if output.exists():
         raise ValueError("Output must be a new file")
-    config = json.loads(client.read_text())
-    installed = config.get("installed", {})
-    if installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/auth" and installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/v2/auth":
-        raise ValueError("Expected Google Desktop OAuth client")
-    if installed.get("token_uri") != "https://oauth2.googleapis.com/token":
-        raise ValueError("Unexpected OAuth token endpoint")
-    from google_auth_oauthlib.flow import InstalledAppFlow
-    scope = SCOPES[args.provider]
-    flow = InstalledAppFlow.from_client_config({"installed": installed}, scopes=[scope], autogenerate_code_verifier=True)
-    creds = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True,
-                                  timeout_seconds=120, access_type="online", prompt="select_account")
-    if set(creds.granted_scopes or creds.scopes or []) != {scope}:
-        raise ValueError("Unexpected OAuth scope grant")
-    session, get = transport(creds.token, args.provider)
+    creds, session, get = authorize(args.provider, client)
     try:
         if args.provider == "gmail":
             account = get("/gmail/v1/users/me/profile", {"fields": "emailAddress"}).get("emailAddress")
