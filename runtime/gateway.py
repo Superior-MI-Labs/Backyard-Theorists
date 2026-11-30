@@ -19,7 +19,7 @@ PROVIDERS = {
     "groq": ("https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY", "NEXUS_GROQ_MODEL"),
     "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY", "NEXUS_OPENROUTER_MODEL"),
 }
-TOOLS = {"nexus_search", "nexus_inspect", "nexus_connections", "nexus_compare", "nexus_discover", "nexus_retrieve", "nexus_propose_relationship", "nexus_finish"}
+TOOLS = {"nexus_search", "nexus_inspect", "nexus_connections", "nexus_compare", "nexus_discover", "nexus_retrieve", "nexus_propose_relationship", "nexus_propose_focus", "nexus_finish"}
 MAX_BODY = 128 * 1024
 MAX_REPLY = 256 * 1024
 MAX_CALLS = 48

@@ -5,7 +5,7 @@ import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch} from "../site/research.mjs";
-import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel} from "../site/investigation.mjs";
+import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,focusAvailable} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
 function fixture(){
@@ -109,4 +109,18 @@ test("selected collection scope excludes public and other private collections an
  g.removeLocal(b.collection);
  assert.throws(()=>c.execute("nexus_inspect",{id:b.root}),/selected private/);
  assert.equal(c.execute("nexus_search",{query:"PRIVATE"}).items.length,0);
+});
+
+test("navigator proposes reviewed focus without executing or persisting it",async()=>{
+ const {g,b}=fixture(),id="urrt-archive-01",before=JSON.stringify([...g.edges]),target=g.nodes.get(id);
+ const draft={name:"nexus_propose_focus",args:{id,reason:"Read this version"}};
+ const inspect={name:"nexus_inspect",args:{id}},finish={name:"nexus_finish",args:{finding:"Review the version.",citations:[id]}};
+ const run=(steps,mode="navigator")=>investigate({graph:g,goal:"Navigate",mode,model:{label:"Fixture",next:async()=>steps.shift()}});
+ const r=await run([inspect,draft,finish]);assert.match(r.status,/Complete/);assert.equal(r.actions.length,1);assert.equal(r.actions[0].target.id,id);assert.ok(focusAvailable(g,r.actions[0]));assert.equal(JSON.stringify([...g.edges]),before);
+ assert.match((await run([draft])).status,/inspected/);
+ assert.match((await run([inspect,draft,finish],"assistant")).status,/not authorized/);
+ assert.match((await run([inspect,{...draft,args:{id:b.root,reason:"Private"}}])).status,/inspected/);
+ const stopped=await run([inspect,draft,draft]);assert.match(stopped.status,/Stopped/);assert.deepEqual(stopped.actions,[]);
+ const label=target.label;target.label="Changed";assert.equal(focusAvailable(g,r.actions[0]),false);target.label=label;
+ assert.equal(focusAvailable(g,{...r.actions[0],id:b.root}),false);
 });
