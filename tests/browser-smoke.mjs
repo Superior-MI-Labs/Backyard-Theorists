@@ -156,7 +156,14 @@ try{
  await operationNode.focus();await page.keyboard.press("Enter");await graphOperation.waitFor();assert.equal(await graphOperation.getByRole("searchbox",{name:"External search"}).inputValue(),"collection fixture");
  // Reset the graph so the existing single-candidate ingestion regression remains independent.
  await page.getByRole("button",{name:"Search public sources",exact:true}).click();
- await page.getByRole("button",{name:"Nexus",exact:true}).first().click();assert.equal(await operationNode.count(),0);
+ const firstResource=page.locator('[data-node="external:wikidata:Q123"]'),secondResource=page.locator('[data-node="external:wikidata:Q125"]');
+ await firstResource.focus();await page.keyboard.press("Shift+Space");await secondResource.focus();await page.keyboard.press("Shift+Space");
+ await page.getByRole("button",{name:"Compare selected resources",exact:true}).click();
+ const compareOperation=page.getByRole("region",{name:"Graph comparison operation"}),compareMarker=page.getByRole("button",{name:"Compare operation: Compare two resources",exact:true});
+ await compareOperation.waitFor();assert.equal(await compareOperation.getByRole("button",{name:"Inspect resource",exact:true}).count(),2);assert.equal(await page.locator(".operation-membership[data-result-member]").count(),2);assert.equal(await page.locator(".graph-edge").count(),0);
+ await compareOperation.getByRole("button",{name:"Close comparison",exact:true}).click();await compareMarker.focus();await page.keyboard.press("Enter");await compareOperation.waitFor();assert.ok((await compareOperation.innerText()).includes("No direct public relationship"));
+ await compareOperation.getByRole("button",{name:"Close comparison",exact:true}).click();
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();assert.equal(await operationNode.count(),0);assert.equal(await compareMarker.count(),0);
  await page.getByRole("button",{name:"Search public sources",exact:true}).click();
  await graphOperation.getByRole("searchbox",{name:"External search"}).fill("fixture");
  await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
