@@ -168,8 +168,18 @@ try{
  await page.getByRole("button",{name:"Start investigation",exact:true}).click();
  await page.getByText(/Explored the selected public resource/).waitFor();
  await page.getByRole("button",{name:"Accept finding into workspace",exact:true}).click();
+ await page.getByRole("button",{name:"Continue finding",exact:true}).waitFor();
  const continued=(await stored()).findings;assert.equal(continued[0].parentId,savedFinding.id);assert.deepEqual(continued.find(f=>f.id===savedFinding.id),savedFinding);
  await page.getByRole("button",{name:"Research workspace",exact:true}).first().click();await page.getByText("Follow-up to: "+savedFinding.goal,{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Explore finding sources",exact:true}).first().click();
+ const retainedPanel=page.getByRole("region",{name:"Graph finding operation"});await retainedPanel.waitFor();
+ assert.ok(await retainedPanel.getByText("Loaded reference · historical inspection not revalidated",{exact:true}).count());
+ await retainedPanel.getByRole("button",{name:"Continue finding",exact:true}).click();
+ await inline.getByRole("heading",{name:"Continuing a retained finding",exact:true}).waitFor();
+ await inline.getByRole("textbox",{name:"Investigation question"}).fill("Continue in graph");
+ await inline.getByRole("button",{name:"Start investigation",exact:true}).click();await inline.getByText(/Explored the selected public resource/).waitFor();
+ await inline.getByRole("button",{name:"Accept finding into workspace",exact:true}).click();
+ const followup=(await stored()).findings;assert.equal(followup[0].parentId,continued[0].id);assert.deepEqual(followup.find(f=>f.id===savedFinding.id),savedFinding);
  assert.deepEqual(unexpected,[]);
  console.log("Investigation qualification passed: public-only commands, deterministic exploration, mocked Ollama tool calls, explicit acceptance");
 }finally{await browser?.close();server.kill()}
