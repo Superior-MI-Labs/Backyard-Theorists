@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {localCollection,fileFormat,previewBlob,hasLocalState,isLocalId} from "../site/resources.mjs";
+import {makeGraph,drillMembers,relationGroup} from "../site/graph.mjs";
+import {normalizeResearch,saveCanvas,putRelation} from "../site/research.mjs";
+const collection="12345678-1234-4234-8234-123456789abc";
+const file=(name,path="",content="test")=>Object.assign(new Blob([content],{type:"text/html"}),{name,webkitRelativePath:path,lastModified:100});
+test("local resources have opaque IDs, private visibility and directed containment",()=>{
+ const a=file("secret.txt","root/sub/secret.txt"),b=file("table.csv","root/table.csv");
+ const batch=localCollection([a,b],{directory:true,collection});
+ assert.equal(batch.handles.size,2);assert.equal(batch.nodes.length,5);
+ assert.ok(batch.nodes.every(n=>isLocalId(n.id)&&n.visibility==="session-private"&&!n.id.includes("secret")));
+ const g=makeGraph({records:{},current:[],sources:{}});g.ingestLocal(batch);
+ const sub=batch.nodes.find(n=>n.label==="sub"),secret=batch.nodes.find(n=>n.label==="secret.txt");
+ const edge=batch.edges.find(e=>e.from===sub.id);
+ assert.deepEqual(drillMembers(g,{root:sub.id,group:relationGroup(edge),direction:"outgoing"}),[sub.id,secret.id]);
+ assert.equal(g.search({collection:"local",query:"secret"}).length,1);
+ assert.equal(g.path(batch.root,secret.id).length,4);
+ g.removeLocal(collection);assert.equal(g.nodes.size,0);assert.equal(g.edges.size,0);assert.equal(g.search({query:"secret"}).length,0);
+});
+test("safe previews, duplicate names, and traversal are bounded",()=>{
+ assert.equal(fileFormat("x.svg").mime,"text/plain");assert.equal(fileFormat("x.html").mime,"text/plain");
+ assert.equal(fileFormat("x.mp4").format,"Video");assert.equal(fileFormat("x.docx").mime,null);assert.equal(fileFormat("x.constructor").format,"File");
+ const a=file("x.html","",'<script>alert("bad")</script>'),batch=localCollection([a,a],{collection});
+ assert.equal(batch.handles.size,2);assert.equal(previewBlob(a,batch.nodes[1]).type,"text/plain");
+ assert.throws(()=>localCollection([file("x.txt","root/../x.txt")],{directory:true,collection}),/Unsupported/);
+ assert.throws(()=>localCollection(Array(1000).fill(a),{collection}),/smaller/);
+ assert.throws(()=>localCollection([file("x.txt","root/x.txt"),file("x.txt","root/x.txt")],{directory:true,collection}),/Duplicate/);
+});
+test("local IDs and private file metadata cannot enter persisted research references",()=>{
+ const id="local:"+collection+":1",state={visible:[id]};
+ assert.ok(hasLocalState(state));assert.ok(hasLocalState({drillStack:[{state:{focus:id}}]}));assert.equal(hasLocalState({visible:4,positions:[null]}),false);
+ assert.throws(()=>saveCanvas(normalizeResearch({}),"local",state),/session-only/);
+ assert.equal(normalizeResearch({pins:[id],canvases:[{name:"private",state}],relations:[{id:"proposal-test",from:id,to:"work:urrt",predicate:"Research question",reason:"Private"}]}).pins.length,0);
+ assert.equal(normalizeResearch({canvases:[{name:"private",state}]}).canvases.length,0);
+ assert.throws(()=>putRelation(normalizeResearch({}),{id:"proposal-test",from:id,to:"work:urrt",predicate:"Research question",reason:"Private"}));
+});

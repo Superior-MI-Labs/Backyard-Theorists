@@ -8,7 +8,7 @@ const formats={
  csv:["Dataset","text/plain"],md:["Markdown","text/plain"],txt:["Text","text/plain"],json:["Text","text/plain"],xml:["Text","text/plain"],html:["Text","text/plain"],htm:["Text","text/plain"],svg:["Text","text/plain"],js:["Text","text/plain"],mjs:["Text","text/plain"],ts:["Text","text/plain"],py:["Text","text/plain"],css:["Text","text/plain"],log:["Text","text/plain"],rtf:["Text","text/plain"],
  docx:["Document",null],doc:["Document",null],odt:["Document",null],xlsx:["Document",null],pptx:["Document",null],zip:["Archive",null]
 };
-export function fileFormat(name){const [format,mime]=formats[String(name).split(".").at(-1).toLowerCase()]||["File",null];return {format,mime}}
+export function fileFormat(name){const [format,mime]=(Object.hasOwn(formats,String(name).split(".").at(-1).toLowerCase())?formats[String(name).split(".").at(-1).toLowerCase()]:["File",null]);return {format,mime}}
 function partsFor(file,directory){
  const path=directory?file.webkitRelativePath:file.name;
  if(typeof path!=="string"||!path||path.length>2048||path.includes("\\")||/[\x00-\x1f]/.test(path))throw Error("Unsupported file path");
@@ -30,7 +30,7 @@ export function localCollection(files,{directory=false,collection=crypto.randomU
  for(const f of list){
   if(typeof f?.slice!=="function"||!Number.isSafeInteger(f.size)||f.size<0)throw Error("Invalid selected file");
   const parts=partsFor(f,directory),path=parts.join("/");
-  if(directory&&paths.has(path))throw Error("Duplicate relative file path");paths.add(path);
+  if(directory&&(paths.has(path)||folders.has(path)||parts.slice(0,-1).some((_,i)=>paths.has(parts.slice(0,i+1).join("/")))))throw Error("Duplicate or conflicting relative file path");paths.add(path);
   let parent=root;
   for(let i=0;i<parts.length-1;i++){
    const k=parts.slice(0,i+1).join("/");
