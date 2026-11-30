@@ -35,6 +35,8 @@ jobs:
         run: node tests/web-browser.mjs
       - name: Private connector snapshot browser qualification
         run: node tests/connector-browser.mjs
+      - name: Investigation browser qualification
+        run: node tests/investigation-browser.mjs
       - name: Live external provider compatibility
         continue-on-error: true
         timeout-minutes: 2

@@ -15,7 +15,7 @@ export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"fu
 const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||""),160)});
 function inspect(n){
  const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
- return {...summary(n),description:clip(n.description,1400),source,...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
+ return {...summary(n),description:clip(n.description,1400),source,...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
 }
 const edgeView=e=>({from:e.from,to:e.to,type:e.type,origin:e.origin,predicate:clip(e.predicate,180),source:clip(e.source),status:clip(e.status),attribution:clip(e.attribution)});
 export function createCommands(graph){
@@ -26,7 +26,7 @@ export function createCommands(graph){
   const required=schemas[name].required;
   if(Object.keys(args).length!==required.length||required.some(k=>!Object.hasOwn(args,k)||typeof args[k]!=="string"||!args[k].trim()||args[k].length>(k==="query"?120:700)))throw Error("Invalid command arguments");
   if(name==="nexus_search"){const all=graph.search({query:args.query,historical:true}).filter(publicNode);return {items:all.slice(0,16).map(summary),partial:all.length>16}}
-  if(name==="nexus_inspect"){const n=node(args.id);return {node:inspect(n),citations:connections(n.id).items.filter(v=>v.edge.type==="citation")}}
+  if(name==="nexus_inspect"){const n=node(args.id);return {node:inspect(n),citations:graph.neighbors(n.id,{historical:true}).filter(v=>publicNode(v.node)&&publicEdge(v.edge)&&v.edge.type==="citation").slice(0,20).map(v=>({node:inspect(v.node),edge:edgeView(v.edge)}))}}
   if(name==="nexus_connections")return connections(args.id);
   if(name==="nexus_compare"){const left=node(args.left),right=node(args.right);return {left:inspect(left),right:inspect(right),relationships:graph.induced([left.id,right.id]).filter(publicEdge).slice(0,12).map(edgeView)}}
  }

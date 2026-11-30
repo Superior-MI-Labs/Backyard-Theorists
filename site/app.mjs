@@ -661,11 +661,11 @@ function renderInvestigation(){
  if(result?.finding){s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
  for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
  const save=button(investigation.saved?"Accepted into notes":"Accept finding into private notes",()=>{
-  if(investigation.saved||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
+  if(investigation.saved||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
   const entry="\n\n[Unreviewed investigation · "+result.model+"]\n"+result.finding+"\nInspected resource IDs: "+result.citations.join(", ");
   if(local.notes.length+entry.length>200000){status.textContent="Notes limit reached; export or shorten existing notes.";return}
   local.notes+=entry;investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding added to private notes":"Finding in memory; storage unavailable";
- });save.disabled=investigation.saved;s.append(save)}
+ });save.disabled=investigation.saved||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
 }
 function render(){
  releasePreviews();closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
