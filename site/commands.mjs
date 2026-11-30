@@ -5,15 +5,15 @@ import {PROVIDERS,parseExternal,searchProvider,expandProvider} from "./providers
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
 const publicEdge=e=>e&&["structural","explicit","external","discovered"].includes(e.origin);
-const prop=(type,description)=>({type,description});
+const stringArg=(description,maxLength)=>({type:"string",description,minLength:1,maxLength});
 const schemas={
- nexus_search:{description:"Search already indexed public resources; no network request.",properties:{query:prop("string","Public search terms")},required:["query"]},
- nexus_inspect:{description:"Inspect a public node with source locator and assessment.",properties:{id:prop("string","Exact node ID")},required:["id"]},
- nexus_connections:{description:"Read bounded public relationships; private overlays excluded.",properties:{id:prop("string","Exact node ID")},required:["id"]},
- nexus_compare:{description:"Read two public nodes and their direct public relationships; not an automated verdict.",properties:{left:prop("string","First exact node ID"),right:prop("string","Second exact node ID")},required:["left","right"]}
+ nexus_search:{description:"Search already indexed public resources; no network request.",properties:{query:stringArg("Public search terms",120)},required:["query"]},
+ nexus_inspect:{description:"Inspect a public node with source locator and assessment.",properties:{id:stringArg("Exact node ID",700)},required:["id"]},
+ nexus_connections:{description:"Read bounded public relationships; private overlays excluded.",properties:{id:stringArg("Exact node ID",700)},required:["id"]},
+ nexus_compare:{description:"Read two public nodes and their direct public relationships; not an automated verdict.",properties:{left:stringArg("First exact node ID",700),right:stringArg("Second exact node ID",700)},required:["left","right"]}
 };
 export const COMMAND_VERSION="1.0";
-export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"function",function:{name,description:s.description,parameters:{type:"object",properties:s.properties,required:s.required,additionalProperties:false}}}));
+export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"function",function:{name,description:s.description,parameters:{type:"object",properties:structuredClone(s.properties),required:[...s.required],additionalProperties:false}}}));
 const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||(n.type==="source"?n.source?.edition:"")||""),160)});
 function inspect(n){
  const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
@@ -33,8 +33,8 @@ export function createCommands(graph,{scope=null}={}){
  function connections(id){node(id);const all=graph.neighbors(id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge));return {items:all.slice(0,20).map(v=>({node:summary(v.node),edge:edgeView(v.edge)})),partial:all.length>20}}
  function execute(name,args){
   if(!Object.hasOwn(schemas,name)||!args||typeof args!=="object"||Array.isArray(args))throw Error("Unknown or invalid command");
-  const required=schemas[name].required;
-  if(Object.keys(args).length!==required.length||required.some(k=>!Object.hasOwn(args,k)||typeof args[k]!=="string"||!args[k].trim()||args[k].length>(k==="query"?120:700)))throw Error("Invalid command arguments");
+  const {required,properties}=schemas[name];
+  if(Object.keys(args).length!==required.length||required.some(k=>{const v=args[k],s=properties[k];return !Object.hasOwn(args,k)||typeof v!==s.type||!v.trim()||v.length<s.minLength||v.length>s.maxLength}))throw Error("Invalid command arguments");
   if(name==="nexus_search"){const all=graph.search({query:args.query,historical:true}).filter(permits);return {items:all.slice(0,16).map(summary),partial:all.length>16}}
   if(name==="nexus_inspect"){const n=node(args.id);return {node:project(n),citations:graph.neighbors(n.id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge)&&v.edge.type==="citation").slice(0,20).map(v=>({node:project(v.node),edge:edgeView(v.edge)}))}}
   if(name==="nexus_connections")return connections(args.id);
