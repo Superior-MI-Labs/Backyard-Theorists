@@ -172,3 +172,12 @@ test("public inspection exposes bounded already retrieved repository text, not a
  g.nodes.get(id).revision="b".repeat(40);assert.equal(c.execute("nexus_inspect",{id}).node.excerpt,undefined);
  assert.throws(()=>c.execute("nexus_inspect",{id:b.root}));assert.equal(c.execute("nexus_search",{query:"notes.md"}).items.some(n=>n.excerpt),false);
 });
+
+test("retrieved public text participates in existing search without exposing excerpts in result summaries",()=>{
+ const {g}=fixture(),rev="a".repeat(40),key="file/fixture/repository/"+rev+"/notes.md",id="external:github:"+key;
+ const n={id,key,type:"external",external:true,provider:"github",resourceKind:"file",revision:rev,label:"notes.md",description:"Fixture",url:"https://github.com/fixture/repository/blob/"+rev+"/notes.md"};
+ const c=createCommands(g);g.ingest({nodes:[n],edges:[]});assert.equal(c.execute("nexus_search",{query:"zetauniquefixture"}).items.length,0);
+ g.ingest({root:id,nodes:[{...n,properties:[],previewText:"zetauniquefixture",previewPartial:false}],edges:[]});
+ const result=c.execute("nexus_search",{query:"zetauniquefixture"});assert.equal(result.items[0].id,id);assert.equal(result.items[0].excerpt,undefined);
+ g.ingest({root:id,nodes:[{...n,properties:[],revision:"b".repeat(40),previewText:"zetauniquefixture"}],edges:[]});assert.equal(c.execute("nexus_search",{query:"zetauniquefixture"}).items.length,0);
+});

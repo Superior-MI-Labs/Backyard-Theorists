@@ -1,7 +1,7 @@
 // Public read-only command boundary. Never return graph objects or private workspace state.
 import {isLocalId} from "./resources.mjs";
 import {resourceCapabilities} from "./capabilities.mjs";
-import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
+import {PROVIDERS,parseExternal,searchProvider,expandProvider,retrievedExcerpt} from "./providers.mjs";
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
 const publicEdge=e=>e&&["structural","explicit","external","discovered"].includes(e.origin);
@@ -15,16 +15,9 @@ const schemas={
 export const COMMAND_VERSION="1.0";
 export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"function",function:{name,description:s.description,parameters:{type:"object",properties:structuredClone(s.properties),required:[...s.required],additionalProperties:false}}}));
 const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||(n.type==="source"?n.source?.edition:"")||""),160)});
-// Inspect only already retrieved, versioned public excerpts. Never fetch or execute content here.
-function retrievedExcerpt(n){
- const parsed=parseExternal(n.id);
- if(!publicNode(n)||!n.external||n.provider!=="github"||parsed?.provider!=="github"||!parsed.key.startsWith("file/")||n.resourceKind!=="file"||typeof n.previewText!=="string"||!n.previewText.length||parsed.key.split("/")[3]!==n.revision)return {};
- const text=clip(n.previewText,2048);
- return {excerpt:{text,locator:providerSource(n),revision:n.revision,kind:"retrieved-text",partial:n.previewPartial!==false||text.length<n.previewText.length}};
-}
 function inspect(n){
  const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
- return {...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source,...retrievedExcerpt(n),...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
+ return {...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source,...(retrievedExcerpt(n)?{excerpt:retrievedExcerpt(n)}:{}),...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
 }
 const edgeView=e=>({from:e.from,to:e.to,type:e.type,origin:e.origin,predicate:clip(e.predicate,180),source:clip(e.source),status:clip(e.status),attribution:clip(e.attribution)});
 // Capture exact node objects, not a mutable collection wildcard. Revocation/removal invalidates access.

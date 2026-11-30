@@ -38,3 +38,11 @@ test("per-update and total bounds are explicit",async()=>{
  for(let i=0;i<7;i++)await index.update(model);
  assert.equal(index.status().indexed,512);assert.equal((await index.update(model)).added,0);
 });
+
+test("retrieved text updates the existing semantic representation without widening private scope",async()=>{
+ const {graph,model,seen}=fixture(),rev="a".repeat(40),key="file/fixture/repository/"+rev+"/notes.md",id="external:github:"+key;
+ const n={id,key,type:"external",provider:"github",external:true,resourceKind:"file",revision:rev,label:"Notes",description:"Fixture"};graph.nodes.set(id,n);
+ const index=createSemanticIndex(graph);await index.update(model);n.previewText="New source content";n.previewPartial=false;
+ assert.equal(index.status().indexed,2);assert.equal((await index.update(model)).added,1);assert.ok(seen.at(-1).includes("New source content"));
+ n.visibility="session-private";assert.equal(semanticText(n),"");assert.equal(index.status().indexed,2);
+});

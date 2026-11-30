@@ -335,3 +335,12 @@ export async function expandProvider(id){
  if(provider==="web-link")return {nodes:[webNode(decodeURIComponent(key))],edges:[],truncated:false};
  throw Error("Unsupported provider")
 }
+
+// Shared bounded projection of already retrieved public file content, never a network read.
+export function retrievedExcerpt(n){
+ if(!n||n.local||n.visibility==="session-private"||!n.external||n.provider!=="github"||n.resourceKind!=="file"||typeof n.previewText!=="string"||!n.previewText.length)return null;
+ const parsed=parseExternal(n.id);
+ if(parsed?.provider!=="github"||parsed.key!==n.key||!parsed.key.startsWith("file/")||parsed.key.split("/")[3]!==n.revision)return null;
+ const excerpt=text(n.previewText,2048);
+ return {text:excerpt,locator:providerSource(n),revision:n.revision,kind:"retrieved-text",partial:n.previewPartial!==false||excerpt.length<n.previewText.length};
+}
