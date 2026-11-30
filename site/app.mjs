@@ -52,7 +52,7 @@ function releasePreviews(){disposeThumbnails();disposeGraphPreview();releaseQuic
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
 function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0},menu=null,externalBusy=new Set();
+let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0,controller:null,executedQuery:"",status:""},graphDiscoveryOpen=false,menu=null,externalBusy=new Set();
 try{local=normalizeResearch(JSON.parse(localStorage.getItem(storageKey)||"null"))}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
 const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],multi:[],hidden:[],hiddenEdges:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null,scope:null,drillStack:[]});
@@ -370,7 +370,12 @@ function renderGraph(){
  function updateTools(){more.setAttribute("aria-expanded",String(graphToolsOpen));extra.hidden=!graphToolsOpen}
  const thumbToggle=button("Image thumbnails",()=>{showThumbnails=!showThumbnails;thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbnails.update(cam)});thumbToggle.setAttribute("aria-pressed",String(showThumbnails));thumbToggle.title="Show image thumbnails when zoomed in; distant views retain icons.";
  extra.append(thumbToggle,button("Pinned",showPinned),button("Find path",pathPinned),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})),button("Group by type",()=>applyLayout("grouped")),button("Radial layout",()=>applyLayout("radial")));
- updateTools();tools.append(minus,plus,fit,button("Home",reset),expand,collapseButton,clear,actions,more,extra);
+ const discoverySurface=el("section",null,"graph-operation-surface");discoverySurface.id="graph-discovery-operation";discoverySurface.setAttribute("aria-label","Graph search operation");discoverySurface.hidden=!graphDiscoveryOpen;
+ const searchOperation=button("Search public sources",()=>{graphDiscoveryOpen=!graphDiscoveryOpen;discoverySurface.hidden=!graphDiscoveryOpen;searchOperation.setAttribute("aria-expanded",String(graphDiscoveryOpen));if(graphDiscoveryOpen){refreshDiscoveryControls();discoverySurface.querySelector('input[type="search"]')?.focus()}else{cancelDiscovery();searchOperation.focus()}});
+ searchOperation.setAttribute("aria-controls",discoverySurface.id);searchOperation.setAttribute("aria-expanded",String(graphDiscoveryOpen));
+ discoverySurface.append(el("h2","Public discovery"),el("p","Enter a public search term and choose providers. Nothing is sent until you run the search.","muted"));
+ const discoveryControls=el("div");discoveryControls.id="discovery-controls";discoveryControls.dataset.compact="true";discoverySurface.append(discoveryControls);
+ updateTools();tools.append(minus,plus,fit,button("Home",reset),expand,collapseButton,clear,actions,searchOperation,more,extra);
  if(state.scope){const rootNode=graph.nodes.get(state.scope.root);const scopeBar=el("div",null,"scope-bar");scopeBar.append(el("span","Scoped neighborhood · "+(rootNode?.label||state.scope.root)),button("Return to parent canvas",()=>returnDrill()));tools.append(scopeBar)}
  const showGuide=!state.focus&&!state.selected&&!state.edge&&!state.scope&&!state.query&&!state.category&&!state.type&&!state.collection&&!state.origin&&state.lens==="Explorer"&&!state.isolate;
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
@@ -433,7 +438,7 @@ function renderGraph(){
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
  for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"],["private","Private proposal","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
- content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(wrap,legend);thumbnails.update(cam);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrows, Shift+arrows to pan, P for quick preview, F to fit";
+ content.append(tools);if(!ids.length||showGuide)content.append(graphGuidance(!ids.length));content.append(discoverySurface,wrap,legend);if(graphDiscoveryOpen)refreshDiscoveryControls();thumbnails.update(cam);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+(state.scope?" · scoped neighborhood":"")+" · click to preview · double-click to expand · focus graph for arrows, Shift+arrows to pan, P for quick preview, F to fit";
 }
 function sheet(title,description,wide=false){const content=$("content");content.className="";content.replaceChildren();const s=el("article",null,"sheet"+(wide?" wide":""));s.append(el("h1",title));if(description)s.append(el("p",description,"muted"));content.append(s);return s}
 function renderList(){const all=graph.search(filters()),s=sheet(state.collection==="foundation"?"Knowledge Foundation":"Knowledge results",state.collection==="foundation"?"Source-backed reference knowledge with scope, uncertainty and provenance. "+all.length+" matching nodes.":all.length+" matching nodes. These are views of the same network.");s.append(button("Build graph from results",doSearch));for(const n of all.slice(0,200)){const c=el("div",null,"card");c.append(nodeRow(n,()=>openDetail(n.id)),el("p",compact(n.description||"",250),"muted"),button("Explore network",()=>navigate(n.id)));s.append(c)}if(all.length>200)s.append(note("Showing first 200. Refine your search."));if(!all.length)s.append(note("No matching knowledge."))}
@@ -732,13 +737,15 @@ function openMenu(id,edgeId,x,y){
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeMenu();if(opener?.isConnected)opener.focus({preventScroll:true})}}
 }
-function openDiscovery(query=""){if(query&&query.slice(0,120)!==discovery.query){discovery.query=query.slice(0,120);discovery.results=[];discovery.epoch++;discovery.busy=false}discovery.recover=null;change({view:"discover"})}
+function cancelDiscovery(){
+ if(!discovery.busy)return;discovery.controller?.abort();discovery.controller=null;discovery.epoch++;discovery.busy=false;discovery.status="Search cancelled. No results added.";refreshDiscoveryControls();
+}
+function openDiscovery(query=""){if(query&&query.slice(0,120)!==discovery.query){cancelDiscovery();discovery.query=query.slice(0,120);discovery.results=[];discovery.executedQuery="";discovery.status=""}discovery.recover=null;change({view:"discover"})}
 async function runDiscovery(){
- const q=discovery.query.trim();if(!q||!discovery.providers.length)return;
- const epoch=++discovery.epoch;discovery.busy=true;discovery.results=[];renderDiscovery();
- const providers=discoveryParameters(discovery.providers).properties.provider.enum;
- const results=await Promise.all(providers.map(async provider=>{try{return {provider,nodes:await searchCandidates({provider,query:q},{providers})}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
- if(epoch!==discovery.epoch)return;discovery.busy=false;discovery.results=results;if(state.view==="discover")renderDiscovery();
+ const q=discovery.query.trim(),providers=discoveryParameters(discovery.providers).properties.provider.enum;if(!q||!providers.length||discovery.busy)return;
+ const epoch=++discovery.epoch,controller=new AbortController();discovery.controller=controller;discovery.busy=true;discovery.results=[];discovery.executedQuery=q;discovery.status="Searching selected public providers…";refreshDiscoveryControls();
+ const results=await Promise.all(providers.map(async provider=>{try{return {provider,nodes:await searchCandidates({provider,query:q},{providers,signal:controller.signal})}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
+ if(epoch!==discovery.epoch||controller.signal.aborted)return;discovery.controller=null;discovery.busy=false;discovery.results=results;discovery.status=results.reduce((n,r)=>n+(r.nodes?.length||0),0)+" candidates · "+results.filter(r=>r.error).length+" unavailable providers";refreshDiscoveryControls();
 }
 function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
 async function resolveLink(n){
@@ -764,11 +771,23 @@ function renderDiscovery(){
  urlForm.append(url,urlSubmit,urlStatus);urlForm.onsubmit=async e=>{e.preventDefault();urlSubmit.disabled=true;const original=state;urlStatus.textContent="Resolving public resource…";try{const n=await resolvePublicUrl(url.value);if(state===original&&urlForm.isConnected)addExternal(n)}catch(err){if(urlForm.isConnected)urlStatus.textContent=err.message}finally{urlSubmit.disabled=false}};
  s.append(heading("Explore a website or repository"),note("Public URLs only. Supported wiki, DOI and GitHub repository URLs are resolved through registered APIs. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links."),urlForm);
  if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
- const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.maxLength=discoveryParameters(discovery.providers).properties.query.maxLength;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
- const providerGrid=el("div",null,"provider-grid");for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const c=el("div",null,"card");c.append(check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)}),el("small",p.scope+" · "+p.license));providerGrid.append(c)}f.append(providerGrid);
- const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
- for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
+ const controls=el("div");controls.id="discovery-controls";s.append(controls);refreshDiscoveryControls();
 }
+function refreshDiscoveryControls(){
+ const s=$("discovery-controls");if(!s||s.closest("[hidden]"))return;
+ const compact=s.dataset.compact==="true",active=document.activeElement,restoreFocus=s.contains(active),role=active?.getAttribute("data-discovery-focus");
+ s.replaceChildren();
+ const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.dataset.discoveryFocus="query";input.required=true;input.disabled=discovery.busy;input.maxLength=discoveryParameters(discovery.providers).properties.query.maxLength;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
+ const providerGrid=el("div",null,"provider-grid");for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const c=el("div",null,"card"),choice=check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)});choice.querySelector("input").disabled=discovery.busy;c.append(choice,el("small",p.scope+" · "+p.license));providerGrid.append(c)}
+ if(compact){const choices=el("details");choices.append(el("summary","Select public providers"),providerGrid);f.append(choices)}else f.append(providerGrid);
+ const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.dataset.discoveryFocus="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};
+ if(discovery.busy){const cancel=button("Cancel search",cancelDiscovery);cancel.dataset.discoveryFocus="cancel";f.append(cancel)}s.append(f);
+ const status=el("p",discovery.status,"muted");status.setAttribute("role","status");s.append(status);
+ if(discovery.executedQuery&&discovery.results.length)s.append(el("small","Results for: "+discovery.executedQuery));
+ for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>{if(compact){graphDiscoveryOpen=false}addExternal(n)}),el("small",n.license));s.append(c)}}
+ if(restoreFocus){const next=[...s.querySelectorAll("[data-discovery-focus]")].find(n=>n.dataset.discoveryFocus===role&&!n.disabled)||s.querySelector(discovery.busy?'[data-discovery-focus="cancel"]':'[data-discovery-focus="submit"]');next?.focus({preventScroll:true})}
+}
+
 function appendIndexAction(parent,n){
  if(!canIndex(n)&&!derivedKind(n))return;
  const indexed=graph.graphSections(n.id);
