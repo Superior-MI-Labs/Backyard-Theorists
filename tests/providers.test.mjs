@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {searchProvider,expandProvider,parseExternal,externalId} from "../site/providers.mjs";
+import {searchProvider,expandProvider,parseExternal,externalId,providerSource,PROVIDERS} from "../site/providers.mjs";
 import {makeGraph} from "../site/graph.mjs";
 const response=x=>new Response(JSON.stringify(x),{headers:{"content-type":"application/json"}});
 const seen=[];
@@ -15,6 +15,22 @@ globalThis.fetch=async (url,options)=>{
   if(u.searchParams.get("action")==="wbgetclaims")return response({claims:u.searchParams.get("property")==="P31"?{P31:[{id:"Q3$abc",rank:"normal",mainsnak:{datavalue:{value:{id:"Q2"}}}}]}:{}});
   if(u.searchParams.get("ids")==="Q1")return response({entities:{Q1:{id:"Q1",lastrevid:99,labels:{en:{value:"Fixture entity"}},claims:{P31:[{id:"Q1$abc",rank:"normal",mainsnak:{datavalue:{value:{id:"Q2"}}},qualifiers:{P580:[{}]},references:[{hash:"ref"}]}]}}}});
   return response({entities:{Q2:{labels:{en:{value:"Fixture type"}}},P31:{labels:{en:{value:"instance of"}}}}});
+ }
+ if(u.hostname==="en.wikibooks.org"||u.hostname==="en.wikivoyage.org"){
+  const p={pageid:123,title:"Fixture specialized article",lastrevid:789,pageprops:{wikibase_item:"Q1"}};
+  if(u.searchParams.get("generator")==="links")return response({query:{pages:[{pageid:125,title:"Related page"}]}});
+  return response({query:{pages:[p]}});
+ }
+ if(u.hostname==="api.crossref.org"){
+  const work={DOI:"10.1234/fixture",title:["Fixture paper"],author:[{given:"A",family:"Researcher"}],type:"journal-article",published:{"date-parts":[[2025,1,1]]},indexed:{"date-time":"2026-01-01T00:00:00Z"},abstract:"<script>Must not include</script>",reference:[{DOI:"10.1234/other","article-title":"Earlier paper"},{unstructured:"Non DOI reference"}]};
+  return response({message:u.pathname==="/works"?{items:[work]}:work});
+ }
+ if(u.hostname==="api.tvmaze.com"){
+  const show={id:1,name:"Fixture show",summary:"<script>Excluded</script>",genres:["Fantasy"],premiered:"2025-01-01"};
+  if(u.pathname==="/search/shows")return response([{show}]);
+  if(u.pathname==="/shows/1/seasons")return response([{id:2,number:1,name:"First season"}]);
+  if(u.pathname==="/seasons/2")return response({id:2,number:1,_links:{show:{href:"https://api.tvmaze.com/shows/1",name:"Fixture show"}}});
+  return response(show);
  }
  if(u.hostname==="en.wikipedia.org"){
   const p={pageid:123,title:"Fixture article",extract:"An excerpt <script>inert</script>",lastrevid:456,pageprops:{wikibase_item:"Q1"}};
@@ -56,4 +72,20 @@ test("reject unsupported IDs and provider failures; repeat query uses cache",asy
 
 test("oversized Wikidata entities fall back to bounded structural statements",async()=>{
  const b=await expandProvider("external:wikidata:Q3");assert.equal(b.truncated,true);assert.ok(b.nodes[0].partialReason);assert.equal(b.nodes[0].revision,100);assert.ok(b.edges.some(e=>e.to==="external:wikidata:Q2"));assert.equal(seen.filter(x=>x.u.searchParams.get("action")==="wbgetclaims"&&x.u.searchParams.get("entity")==="Q3").length,4);
+});
+
+test("configuration-driven wiki variants and research and TV adapters preserve scope and attribution",async()=>{
+ const b=(await searchProvider("wikibooks","fixture"))[0],v=(await searchProvider("wikivoyage","fixture"))[0],c=(await searchProvider("crossref","fixture"))[0],t=(await searchProvider("tvmaze","fixture"))[0];
+ assert.notEqual(b.id,v.id);assert.equal(b.id,"external:wikibooks:123");assert.equal(providerSource(b),"https://en.wikibooks.org/?oldid=789");
+ assert.equal(c.id,"external:crossref:10.1234/fixture");assert.equal(providerSource(c),"https://doi.org/10.1234/fixture");assert.ok(c.metadataUpdated);assert.equal(c.revision,undefined);
+ assert.ok(!JSON.stringify(c).includes("Must not include"));assert.equal(t.id,"external:tvmaze:show/1");assert.ok(!JSON.stringify(t).includes("Excluded"));
+ const batches=await Promise.all([b,v,c,t].map(n=>expandProvider(n.id)));
+ assert.ok(batches[0].edges.some(e=>e.to==="external:wikibooks:125"));assert.ok(batches[1].edges.some(e=>e.to==="external:wikivoyage:125"));
+ assert.ok(batches[0].edges.some(e=>e.to==="external:wikidata:Q1"));
+ assert.ok(batches[2].edges.some(e=>e.to==="external:crossref:10.1234/other"&&e.predicate.includes("Cites")));assert.equal(batches[2].truncated,true);
+ assert.ok(batches[3].edges.some(e=>e.to==="external:tvmaze:season/2"));assert.ok((await expandProvider("external:tvmaze:season/2")).edges.some(e=>e.to===t.id));
+ const graph=makeGraph({records:{},current:[],sources:{}});for(const batch of batches)graph.ingest(batch);
+ assert.ok(graph.path(b.id,v.id));assert.equal(graph.nodes.get(c.id).assessment,undefined);assert.equal(Object.keys(PROVIDERS).length,7);
+ assert.equal(parseExternal("external:crossref:10.1234/../x"),null);assert.equal(parseExternal("external:tvmaze:show/../x"),null);assert.equal(parseExternal("external:wikibooks:1e2"),null);
+ assert.ok(seen.filter(x=>x.u.hostname==="en.wikibooks.org").every(x=>!String(x.u.searchParams.get("prop")).includes("extracts")));
 });

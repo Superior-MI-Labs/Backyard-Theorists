@@ -1,4 +1,5 @@
-import {PROVIDERS,parseExternal,searchProvider,expandProvider} from "./providers.mjs";
+import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource} from "./providers.mjs";
+import {normalizeResearch,saveCanvas,addCitation,decodeResearch,citationText,missingExternal} from "./research.mjs";
 import {makeGraph,branchView,previewLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
@@ -29,9 +30,9 @@ const sub=t=>el("div",t,"section-title");
 const compact=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const storageKey="backyard-nexus-workspace-v1";
-let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
+let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
 let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0},menu=null,externalBusy=new Set();
-try{const v=JSON.parse(localStorage.getItem(storageKey)||"null");if(v&&Array.isArray(v.pins)&&typeof v.notes==="string")local={pins:v.pins.filter(x=>typeof x==="string").slice(0,LIMIT),notes:v.notes.slice(0,200000)}}catch{}
+try{local=normalizeResearch(JSON.parse(localStorage.getItem(storageKey)||"null"))}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
 const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],multi:[],hidden:[],hiddenEdges:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
 const filters=()=>({query:state.query,category:state.category,collection:state.collection,type:state.type,lens:state.lens,historical:state.historical});
@@ -195,8 +196,10 @@ function relationRow(e,id){
  b.append(icon(nodeIcon(n),appearance(n).color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(e.predicate||REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
 function provenance(parent,n){
- if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));if(n.partialReason)parent.append(note(n.partialReason));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));const a=anchor("View original source ↗",n.provider==="wikipedia"&&n.revision?"https://en.wikipedia.org/?oldid="+encodeURIComponent(n.revision):n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
-  if(n.provider==="wikipedia"){parent.append(el("small","Extract shortened for preview. Wikipedia contributors; CC BY-SA 4.0."),anchor("License","https://creativecommons.org/licenses/by-sa/4.0/"))}
+ if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));if(n.partialReason)parent.append(note(n.partialReason));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));if(n.metadataUpdated)info(parent,"Provider metadata updated",n.metadataUpdated);const a=anchor("View original source ↗",providerSource(n)||n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
+  if(PROVIDERS[n.provider].adapter==="mediawiki"){parent.append(el("small",PROVIDERS[n.provider].label+" contributors; preview shortened where applicable."),anchor("CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/"))}
+  if(n.provider==="tvmaze")parent.append(anchor("TVmaze attribution and API terms","https://www.tvmaze.com/api"));
+  if(n.provider==="crossref")parent.append(note("Deposited bibliographic metadata only. A DOI or citation does not establish peer review or scientific validity."));
   if(n.provider==="dnd5e"){parent.append(el("small","This work includes material from the System Reference Document 5.1 by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under CC BY 4.0."),anchor("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/"))}
   const props=el("details");props.append(el("summary","Provider properties · "+(n.properties?.length||0)));for(const p of n.properties||[]){const c=el("div",null,"card");c.append(el("h3",p.property),el("p",p.value));if(p.rank)c.append(el("small","Rank: "+p.rank));if(p.qualifiers&&p.qualifiers!=="{}")c.append(el("small","Qualifiers (bounded preview): "+p.qualifiers));if(p.references&&p.references!=="[]")c.append(el("small","References (bounded preview): "+p.references));props.append(c)}if(n.properties?.length)parent.append(props);
   parent.append(button(externalBusy.has(n.id)?"Retrieving…":"Retrieve relationships",()=>retrieve(n.id)));
@@ -229,7 +232,7 @@ function renderDetails(){
  }
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));if(n.external||n.type==="source"||n.record)actions.append(button("Collect citation",()=>collectCitation(n)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
@@ -258,7 +261,7 @@ function renderGraph(){
  overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})));
+ tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})),button("Save canvas",()=>change({view:"notes"})));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -352,10 +355,55 @@ function renderCompare(){
   for(const v of vs){const box=el("div",null,"card");box.append(el("h3",v.version),el("p",v.summary),el("small",v.concepts.length+" definitions · "+v.claims.length+" claims"),heading("Definitions"));for(const x of v.concepts)box.append(el("p",x.term+": "+x.definition));box.append(heading("Claims"));for(const x of v.claims)box.append(el("p",x.text));box.append(button("Open version",()=>openDetail(v.id)));g.append(box)}s.append(g)
  }
 }
+function collectCitation(n){
+ try{
+  const s=n.type==="source"?n.source:null,r=n.record;
+  const url=n.external?providerSource(n):s?s.url:new URL("#node/"+encodeURIComponent(n.id),location.href).href;
+  local=addCitation(local,{id:n.id,title:n.label,url,credit:n.external?PROVIDERS[n.provider].label:s?s.credit:r?.authors.map(a=>a.name).join(", "),
+   license:n.external?n.license:s?s.rights:r?.license,revision:n.external?(n.revision?String(n.revision):""):s?s.edition:r?.version,
+   retrieved:n.external?n.retrieved:s?s.accessed:new Date().toISOString(),locator:typeof n.source==="string"?n.source:"",context:n.external?n.scope:r?.title||s?.title||""});
+  $("status").textContent=saveLocal()?"Citation added to private research workspace":"Citation collected; local storage unavailable";
+ }catch(e){$("status").textContent=e.message}
+}
+function exportLocal(){
+ const blob=new Blob([JSON.stringify({format:"nexus-research-v2",...local},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);
+ a.download="nexus-research.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)
+}
+function loadCanvas(c){
+ const missing=missingExternal(c.state,id=>graph.nodes.has(id));
+ change(restore(c.state));
+ if(missing.length)$("status").textContent=missing.length+" external references not loaded. Reopen Research workspace and retrieve explicitly.";
+}
+async function recoverCanvas(c,feedback){
+ const missing=missingExternal(c.state,id=>graph.nodes.has(id)).slice(0,10);
+ const original=state;let ok=0,failed=0;
+ feedback.textContent="Retrieving up to 10 public references…";
+ for(const id of missing){try{graph.ingest(await expandProvider(id));ok++}catch{failed++}}
+ if(state!==original||!feedback.isConnected)return;
+ feedback.textContent=ok+" retrieved · "+failed+" unavailable. Load canvas to inspect available nodes.";
+ if(ok){renderNotes();$("status").textContent=ok+" retrieved · "+failed+" unavailable. Load saved canvas to continue."}
+}
 function renderNotes(){
- const s=sheet("Research workspace","Private browser-local notes and pinned knowledge. Nothing is submitted automatically.");
+ const s=sheet("Research workspace","Private browser-local notes, citations and saved canvases. Nothing is submitted automatically.");
  const t=el("textarea",null,"notes");t.value=local.notes;t.setAttribute("aria-label","Private research notes");t.placeholder="Questions, assumptions, observations and research directions…";const saved=el("p","","muted");t.oninput=()=>{local.notes=t.value.slice(0,200000);saved.textContent=saveLocal()?"Saved in this browser":"Storage unavailable; export before leaving"};
- const actions=el("div",null,"actions");actions.append(button("Export research JSON",()=>{const blob=new Blob([JSON.stringify({format:"backyard-research-v1",pins:local.pins,notes:local.notes},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);a.download="backyard-research.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}),button("Explore pins",showPinned),button("Find path between two pins",pathPinned));s.append(t,saved,actions,heading("Pinned nodes"));
+ const actions=el("div",null,"actions");actions.append(button("Export research JSON",exportLocal),button("Explore pins",showPinned),button("Find path between two pins",pathPinned));
+ const importInput=el("input");importInput.type="file";importInput.accept=".json,application/json";importInput.setAttribute("aria-label","Import research JSON");importInput.hidden=true;actions.append(button("Import research JSON",()=>importInput.click()),importInput);
+ importInput.onchange=async()=>{const file=importInput.files?.[0];if(!file)return;try{if(file.size>1000000)throw Error("Research file too large");const next=decodeResearch(await file.text());if(!confirm("Replace this browser's current private notes, pins, citations and saved canvases? Export first if needed."))return;local=next;saveLocal();renderNotes()}catch(e){saved.textContent=e.message}};
+ s.append(t,saved,actions,heading("Saved canvases"));
+ const name=el("input");name.placeholder="Name this exploration";name.maxLength=80;name.setAttribute("aria-label","Canvas name");
+ const save=button("Save current canvas",()=>{try{const title=name.value.trim();if(local.canvases.some(c=>c.name===title)&&!confirm("Replace saved canvas "+title+"?"))return;local=saveCanvas(local,title,state);saveLocal();renderNotes()}catch(e){saved.textContent=e.message}});
+ const bar=el("div",null,"actions");bar.append(name,save);s.append(bar);
+ for(const c of local.canvases){
+  const card=el("div",null,"card"),missing=missingExternal(c.state,id=>graph.nodes.has(id)),status=el("p",missing.length?missing.length+" external references require retrieval":"All referenced nodes available in this session","muted");
+  card.append(el("h3",c.name),el("small",(c.saved||"Saved") + " · "+c.state.visible.length+" root nodes"),status,button("Load canvas",()=>loadCanvas(c)));
+  if(missing.length)card.append(button("Retrieve missing public references (up to 10)",async()=>{const b=card.querySelector("button:nth-of-type(2)");if(b)b.disabled=true;await recoverCanvas(c,status);if(b)b.disabled=false}));
+  card.append(button("Remove canvas",()=>{local.canvases=local.canvases.filter(v=>v.name!==c.name);saveLocal();renderNotes()}));s.append(card)
+ }
+ if(!local.canvases.length)s.append(note("Save an exploration to retain its nodes, positions, camera, filters and expansion state. External data itself is not copied."));
+ s.append(heading("Collected citations"));
+ for(const c of local.citations){const card=el("div",null,"card");const a=anchor(c.title,c.url);a.target="_blank";a.rel="noopener noreferrer";card.append(a,el("p",citationText(c),"muted"),button("Copy citation",()=>copyText(citationText(c))),button("Remove citation",()=>{local.citations=local.citations.filter(v=>v!==c);saveLocal();renderNotes()}));s.append(card)}
+ if(!local.citations.length)s.append(note("Use Collect citation on a publication, claim, source or external node to retain its public reference, edition and attribution."));
+ s.append(heading("Pinned nodes"));
  for(const n of nodes(local.pins)){const c=el("div",null,"card");c.append(nodeRow(n),button("Remove pin",()=>{pin(n.id);renderNotes()}));s.append(c)}
  for(const id of local.pins.filter(id=>!graph.nodes.has(id)&&parseExternal(id))){const c=el("div",null,"card");c.append(el("p",id),button("Retrieve external reference",()=>{openDiscovery();discovery.recover=id;renderDiscovery()}));s.append(c)}
  if(!local.pins.length)s.append(note("Pin nodes from their inspector or context menu. Ctrl-click selects multiple nodes."));
@@ -374,9 +422,9 @@ function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
  const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
- if(n){action("Preview relationships",()=>selectNode(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ if(n){action("Preview relationships",()=>selectNode(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));if(n.external||n.type==="source"||n.record)action("Collect citation",()=>collectCitation(n));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
  else if(e){action("Inspect relationship",()=>selectEdge(edgeId));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
- else{action("Discover knowledge",()=>openDiscovery());action("Fit graph",()=>{state.camera=null;renderGraph()});action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
+ else{action("Discover knowledge",()=>openDiscovery());action("Save research canvas",()=>change({view:"notes"}));action("Fit graph",()=>{state.camera=null;renderGraph()});action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
  if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
@@ -402,7 +450,7 @@ function renderDiscovery(){
  s.append(note("Your search terms are sent to selected providers. Do not send private research or confidential information. External results may be incomplete, disputed or unavailable."));
  if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
  const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.maxLength=120;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
- for(const [id,p] of Object.entries(PROVIDERS)){const c=el("div",null,"card");c.append(check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)}),el("small",p.scope+" · "+p.license));f.append(c)}
+ const providerGrid=el("div",null,"provider-grid");for(const [id,p] of Object.entries(PROVIDERS)){const c=el("div",null,"card");c.append(check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)}),el("small",p.scope+" · "+p.license));providerGrid.append(c)}f.append(providerGrid);
  const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
 }
@@ -421,7 +469,7 @@ function setup(){
  $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.trail=[];state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
  window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
- if(history.state?.nexus){const old=history.state.state;const missing=[old?.tab,old?.focus,old?.selected].find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}else state=fromHash();
+ if(history.state?.nexus){const old=history.state.state;const missing=(old?.view==="detail"?[old.tab]:old?.view==="graph"?[old.focus,old.selected]:[]).find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}else state=fromHash();
  store(true);render()
 }
 fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});

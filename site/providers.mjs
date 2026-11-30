@@ -10,24 +10,31 @@ const slug=v=>typeof v==="string"&&/^[a-z0-9][a-z0-9-]{0,100}$/.test(v);
 const now=()=>new Date().toISOString();
 const wiki=(base,params)=>base+"?"+new URLSearchParams({format:"json",formatversion:"2",origin:"*",maxlag:"5",...params});
 const wd="https://www.wikidata.org/w/api.php";
-const wp="https://en.wikipedia.org/w/api.php";
+const crossref="https://api.crossref.org/works",tvmaze="https://api.tvmaze.com";
+const doi=v=>typeof v==="string"&&v.length<=240&&/^10\.\d{4,9}\/[!-~]+$/.test(v)&&!/[?#\\%]/.test(v)&&!v.split("/").some(part=>part==="."||part==="..");
+const wikiMeta=(label,host,scope)=>({label,license:"CC BY-SA 4.0; see article history and site terms",scope,home:"https://"+host+"/",endpoint:"https://"+host+"/w/api.php",adapter:"mediawiki",valid:numericKey,source:key=>"https://"+host+"/?curid="+key,revisionSource:rev=>"https://"+host+"/?oldid="+encodeURIComponent(rev)});
+const numericKey=k=>/^[1-9]\d*$/.test(k)&&pageid(k);
 const dnd="https://www.dnd5eapi.co/api/2014/";
 const dndSearchTypes=["spells","monsters","equipment"];
 const dndTypes=[...dndSearchTypes,"classes","magic-schools","damage-types","conditions","equipment-categories","races","skills","ability-scores","proficiencies","features","subclasses","traits","languages","alignments","weapon-properties","magic-items"];
 export const PROVIDERS={
- wikidata:{label:"Wikidata",license:"CC0 structured data",scope:"General knowledge · entity statements",home:"https://www.wikidata.org/",wiki:true},
- wikipedia:{label:"Wikipedia (English)",license:"CC BY-SA 4.0; see article history and terms",scope:"Articles and linked topics",home:"https://en.wikipedia.org/",wiki:true},
- dnd5e:{label:"D&D 5e SRD (2014)",license:"SRD 5.1 / CC BY 4.0; Wizards of the Coast attribution",scope:"2014 SRD · spells, monsters, equipment",home:"https://www.dnd5eapi.co/"}
+ wikidata:{label:"Wikidata",license:"CC0 structured data",scope:"General knowledge · entity statements",home:"https://www.wikidata.org/",endpoint:wd,adapter:"wikidata",valid:qid,source:key=>"https://www.wikidata.org/wiki/"+key},
+ wikipedia:wikiMeta("Wikipedia (English)","en.wikipedia.org","General articles and linked topics"),
+ dnd5e:{label:"D&D 5e SRD (2014)",license:"SRD 5.1 / CC BY 4.0; Wizards of the Coast attribution",scope:"2014 SRD · spells, monsters, equipment",home:"https://www.dnd5eapi.co/",endpoint:dnd,adapter:"dnd5e",valid:key=>dndTypes.includes(key.split("/")[0])&&key.split("/").length===2&&slug(key.split("/")[1]),source:key=>dnd+key},
+ crossref:{label:"Crossref",license:"Bibliographic metadata and DOI references; full text and abstracts excluded",scope:"Scholarly publications · citation metadata",home:"https://www.crossref.org/",endpoint:crossref,adapter:"crossref",valid:doi,source:key=>"https://doi.org/"+key.split("/").map(encodeURIComponent).join("/")},
+ wikibooks:wikiMeta("Wikibooks (English)","en.wikibooks.org","Education · open textbooks"),
+ wikivoyage:wikiMeta("Wikivoyage (English)","en.wikivoyage.org","Geography · travel guides"),
+ tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows and seasons",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>"https://api.tvmaze.com/"+(key.startsWith("show/")?"shows/":"seasons/")+key.split("/")[1]}
 };
 export const externalId=(provider,key)=>"external:"+provider+":"+key;
 export function parseExternal(id){
  const m=/^external:([^:]+):(.+)$/.exec(id||"");if(!m||!Object.hasOwn(PROVIDERS,m[1]))return null;
  const [provider,key]=[m[1],m[2]];
- if(provider==="wikidata"&&!qid(key)||provider==="wikipedia"&&!pageid(key)||provider==="dnd5e"&&!(dndTypes.includes(key.split("/")[0])&&key.split("/").length===2&&slug(key.split("/")[1])))return null;
+ if(!PROVIDERS[provider].valid(key))return null;
  return {provider,key};
 }
 async function request(url,wm=false){
- const u=new URL(url);if(!["www.wikidata.org","en.wikipedia.org","www.dnd5eapi.co"].includes(u.hostname)||u.protocol!=="https:")throw Error("Unregistered endpoint");
+ const u=new URL(url);if(!Object.values(PROVIDERS).some(p=>new URL(p.endpoint).origin===u.origin)||u.protocol!=="https:"||u.username||u.password)throw Error("Unregistered endpoint");
  const old=cache.get(url);if(old&&Date.now()-old.time<300000)return old.value;
  if(pending.has(url))return pending.get(url);
  const task=(async()=>{
@@ -44,29 +51,41 @@ async function request(url,wm=false){
  })();pending.set(url,task);try{return await task}finally{pending.delete(url)}
 }
 const wdCall=p=>request(wiki(wd,p),true);
-const wpCall=p=>request(wiki(wp,p),true);
+const wikiCall=(provider,p)=>request(wiki(PROVIDERS[provider].endpoint,p),true);
+const wikiArticleProps=provider=>provider==="wikipedia"?{prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,ppprop:"wikibase_item"}:{prop:"info|pageprops",ppprop:"wikibase_item"};
+export const providerSource=(n)=>PROVIDERS[n.provider]?.revisionSource&&n.revision?PROVIDERS[n.provider].revisionSource(n.revision):PROVIDERS[n.provider]?.source(n.key);
 function item(provider,key,label,description="",extra={}){
  const id=externalId(provider,key);if(!parseExternal(id))throw Error("Invalid external identity");
- const p=PROVIDERS[provider],url=provider==="wikidata"?"https://www.wikidata.org/wiki/"+key:provider==="wikipedia"?"https://en.wikipedia.org/?curid="+key:dnd+key;
+ const p=PROVIDERS[provider],url=p.source(key);
  return {id,type:"external",label:text(label,180)||key,description:text(description),provider,key,external:true,collection:"external",url,license:p.license,scope:p.scope,retrieved:now(),...extra};
 }
 function link(from,to,predicate,source,details={}){
  return {from,to,type:"external-link",origin:"external",predicate,source,attribution:PROVIDERS[parseExternal(from)?.provider]?.label||"External provider",status:"provider-reported",...details};
 }
 const wdNode=(e,id)=>item("wikidata",id,e?.labels?.en?.value||e?.label||id,e?.descriptions?.en?.value||e?.description||"",{revision:e?.lastrevid||null});
-const wpNode=p=>item("wikipedia",String(p.pageid),p.title,p.extract||"",{revision:p.lastrevid||null,license:"CC BY-SA 4.0; Wikipedia contributors, article history",qid:qid(p.pageprops?.wikibase_item)?p.pageprops.wikibase_item:null});
+const wikiNode=(provider,p)=>item(provider,String(p.pageid),p.title,p.extract||"",{revision:p.lastrevid||null,qid:qid(p.pageprops?.wikibase_item)?p.pageprops.wikibase_item:null});
 const dndNode=(kind,v)=>item("dnd5e",kind+"/"+v.index,v.name,"2014 SRD "+kind,{scope:"D&D 5e · 2014 SRD 5.1 · "+kind,revision:"2014 SRD 5.1"});
+const crossrefNode=(v)=>{const key=String(v.DOI||"").toLowerCase();return item("crossref",key,v.title?.[0]||key,[v["container-title"]?.[0],v.published?.["date-parts"]?.[0]?.join("-"),v.type].filter(Boolean).join(" · "),{metadataUpdated:v.indexed?.["date-time"]||null,properties:[{property:"DOI",value:key},{property:"Authors",value:text((v.author||[]).slice(0,20).map(a=>a.name||[a.given,a.family].filter(Boolean).join(" ")).join("; "),600)},{property:"Publication type",value:text(v.type)},{property:"Publisher",value:text(v.publisher)},{property:"Cited by (provider count)",value:String(v["is-referenced-by-count"]??"Not supplied")}]})};
+const tvNode=(kind,v)=>item("tvmaze",kind+"/"+v.id,v.name||(kind==="season"?"Season "+v.number:"TV show "+v.id),[v.premiered||v.premiereDate,v.type,v.language].filter(Boolean).join(" · "),{properties:Object.entries({Type:v.type,Language:v.language,Genres:v.genres?.join(", "),Status:v.status,Premiere:v.premiered||v.premiereDate,Season:v.number,Ended:v.ended||v.endDate}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),200)}))});
 export async function searchProvider(provider,query){
  const q=text(query,120).trim();if(!q)return [];
  if(provider==="wikidata"){
   const d=await wdCall({action:"wbsearchentities",search:q,language:"en",uselang:"en",type:"item",limit:MAX_RESULTS});return (d.search||[]).filter(e=>qid(e.id)).slice(0,MAX_RESULTS).map(e=>wdNode(e,e.id));
  }
- if(provider==="wikipedia"){
-  const d=await wpCall({action:"query",generator:"search",gsrsearch:q,gsrnamespace:0,gsrlimit:MAX_RESULTS,prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,exlimit:MAX_RESULTS,ppprop:"wikibase_item"});return (d.query?.pages||[]).filter(p=>pageid(p.pageid)).sort((a,b)=>(a.index||0)-(b.index||0)).slice(0,MAX_RESULTS).map(wpNode)
+ if(PROVIDERS[provider]?.adapter==="mediawiki"){
+  const d=await wikiCall(provider,{action:"query",generator:"search",gsrsearch:q,gsrnamespace:0,gsrlimit:MAX_RESULTS,...wikiArticleProps(provider),...(provider==="wikipedia"?{exlimit:MAX_RESULTS}:{})});return (d.query?.pages||[]).filter(p=>pageid(p.pageid)).sort((a,b)=>(a.index||0)-(b.index||0)).slice(0,MAX_RESULTS).map(p=>wikiNode(provider,p))
  }
  if(provider==="dnd5e"){
   const batches=await Promise.all(dndSearchTypes.map(async kind=>({kind,data:await request(dnd+kind+"?"+new URLSearchParams({name:q}))})));
   return batches.flatMap(({kind,data})=>(data.results||[]).filter(x=>slug(x.index)).slice(0,4).map(x=>dndNode(kind,x))).slice(0,MAX_RESULTS)
+ }
+ if(PROVIDERS[provider]?.adapter==="crossref"){
+  const d=await request(crossref+"?"+new URLSearchParams({"query.bibliographic":q,rows:String(MAX_RESULTS),select:"DOI,title,container-title,published,type,author,publisher,is-referenced-by-count,indexed"}));
+  return (d.message?.items||[]).filter(v=>doi(String(v.DOI||"").toLowerCase())).slice(0,MAX_RESULTS).map(crossrefNode);
+ }
+ if(PROVIDERS[provider]?.adapter==="tvmaze"){
+  const d=await request(tvmaze+"/search/shows?"+new URLSearchParams({q}));
+  return (Array.isArray(d)?d:[]).map(v=>v.show).filter(v=>numericKey(String(v?.id))).slice(0,MAX_RESULTS).map(v=>tvNode("show",v));
  }
  throw Error("Unknown provider")
 }
@@ -111,13 +130,13 @@ export async function expandProvider(id){
   for(const {prop,other,summary} of relations){const n=wdNode(lookup[other],other);nodes.push(n);edges.push(link(id,n.id,lookup[prop]?.labels?.en?.value||prop,root.url,{providerProperty:prop,rank:summary.rank,qualifiers:summary.qualifiers,references:summary.references,statementId:summary.statementId,revision:root.revision}))}
   return {root:id,nodes,edges,truncated:partial||statements.length>=60||relations.length>=MAX_NEIGHBORS}
  }
- if(provider==="wikipedia"){
-  const d=await wpCall({action:"query",pageids:key,prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,ppprop:"wikibase_item"});
+ if(PROVIDERS[provider]?.adapter==="mediawiki"){
+  const d=await wikiCall(provider,{action:"query",pageids:key,...wikiArticleProps(provider)});
   const p=d.query?.pages?.[0];if(!p||!pageid(p.pageid))throw Error("Article unavailable");
-  const root=wpNode(p),nodes=[root],edges=[];
+  const root=wikiNode(provider,p),nodes=[root],edges=[];
   if(root.qid){const n=wdNode({label:root.label},root.qid);nodes.push(n);edges.push(link(id,n.id,"Wikidata item",root.url,{revision:root.revision}))}
-  const links=await wpCall({action:"query",pageids:key,generator:"links",gplnamespace:0,gpllimit:MAX_NEIGHBORS,prop:"info"});
-  for(const v of (links.query?.pages||[]).filter(v=>pageid(v.pageid)).slice(0,MAX_NEIGHBORS)){const n=wpNode(v);if(n.id===id)continue;nodes.push(n);edges.push(link(id,n.id,"Article links to",root.url,{revision:root.revision}))}
+  const links=await wikiCall(provider,{action:"query",pageids:key,generator:"links",gplnamespace:0,gpllimit:MAX_NEIGHBORS,prop:"info"});
+  for(const v of (links.query?.pages||[]).filter(v=>pageid(v.pageid)).slice(0,MAX_NEIGHBORS)){const n=wikiNode(provider,v);if(n.id===id)continue;nodes.push(n);edges.push(link(id,n.id,"Article links to",root.url,{revision:root.revision}))}
   return {root:id,nodes,edges,truncated:!!links.continue}
  }
  if(provider==="dnd5e"){
@@ -131,6 +150,25 @@ export async function expandProvider(id){
     const n=dndNode(m[1],{index:m[2],name:x.name});if(n.id===id)continue;nodes.push(n);edges.push(link(id,n.id,field.replaceAll("_"," "),root.url,{revision:root.revision}))}
   }
   return {root:id,nodes,edges,truncated:edges.length>=MAX_NEIGHBORS}
+ }
+ if(PROVIDERS[provider]?.adapter==="crossref"){
+  const data=await request(crossref+"/"+key.split("/").map(encodeURIComponent).join("/"));const v=data.message;
+  if(String(v?.DOI||"").toLowerCase()!==key)throw Error("Unexpected DOI identity");
+  const root=crossrefNode(v),nodes=[root],edges=[],refs=(v.reference||[]).filter(x=>doi(String(x.DOI||"").toLowerCase()));
+  for(const x of refs.slice(0,MAX_NEIGHBORS)){const k=x.DOI.toLowerCase();if(k===key)continue;
+   const n=item("crossref",k,x["article-title"]||x["volume-title"]||k,[x["journal-title"],x.year].filter(Boolean).join(" · "));
+   nodes.push(n);edges.push(link(id,n.id,"Cites (deposited DOI reference)",root.url,{metadataUpdated:root.metadataUpdated,referenceKey:text(x.key,120)}))
+  }
+  return {root:id,nodes,edges,truncated:(v.reference||[]).length>edges.length}
+ }
+ if(PROVIDERS[provider]?.adapter==="tvmaze"){
+  const [kind,num]=key.split("/"),endpoint=tvmaze+"/"+(kind==="show"?"shows/":"seasons/")+num;
+  const v=await request(endpoint);if(String(v.id)!==num)throw Error("Unexpected TVmaze identity");
+  const root=tvNode(kind,v),nodes=[root],edges=[];
+  if(kind==="show"){const all=await request(endpoint+"/seasons");for(const s of (Array.isArray(all)?all:[]).filter(s=>numericKey(String(s.id))).slice(0,MAX_NEIGHBORS)){const n=tvNode("season",s);nodes.push(n);edges.push(link(id,n.id,"Has season",root.url))}return {root:id,nodes,edges,truncated:all.length>edges.length}}
+  const show=/^https?:\/\/api\.tvmaze\.com\/shows\/([1-9]\d*)$/.exec(v._links?.show?.href||"");
+  if(show){const n=item("tvmaze","show/"+show[1],v._links.show.name||"Show "+show[1]);nodes.push(n);edges.push(link(id,n.id,"Season of",root.url))}
+  return {root:id,nodes,edges,truncated:false}
  }
  throw Error("Unsupported provider")
 }

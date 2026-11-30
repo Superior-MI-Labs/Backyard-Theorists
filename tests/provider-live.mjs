@@ -10,7 +10,7 @@ try{
  const page=await browser.newPage();await page.goto(origin);
  const result=await page.evaluate(async()=>{
   const {searchProvider,expandProvider}=await import("./providers.mjs");
-  const queries=[["wikidata","electron"],["wikipedia","electron"],["dnd5e","fireball"]];
+  const queries=[["wikidata","electron"],["wikipedia","electron"],["dnd5e","fireball"],["crossref","quantum coherence"],["wikibooks","linear algebra"],["wikivoyage","Amsterdam"],["tvmaze","Star Trek"]];
   return Promise.all(queries.map(async ([provider,query])=>{
    try{
     const hits=await searchProvider(provider,query);
