@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
-import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope} from "../site/commands.mjs";
+import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
 import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
@@ -180,4 +180,17 @@ test("retrieved public text participates in existing search without exposing exc
  g.ingest({root:id,nodes:[{...n,properties:[],previewText:"zetauniquefixture",previewPartial:false}],edges:[]});
  const result=c.execute("nexus_search",{query:"zetauniquefixture"});assert.equal(result.items[0].id,id);assert.equal(result.items[0].excerpt,undefined);
  g.ingest({root:id,nodes:[{...n,properties:[],revision:"b".repeat(40),previewText:"zetauniquefixture"}],edges:[]});assert.equal(c.execute("nexus_search",{query:"zetauniquefixture"}).items.length,0);
+});
+
+test("public discovery candidates share typed parameters without implicit ingestion",async()=>{
+ const {g,b}=fixture(),calls=[],search=async(p,q)=>{calls.push([p,q]);return [external,{...external,visibility:"session-private"},{...external,key:"Q2"},b.nodes[1]]};
+ const schema=discoveryParameters(["wikidata","wikidata","__proto__"]);
+ assert.deepEqual(schema.properties.provider.enum,["wikidata"]);assert.equal(schema.properties.query.maxLength,120);
+ assert.deepEqual(discoveryTools(["wikidata"])[0].function.parameters,schema);
+ const hits=await searchCandidates({provider:"wikidata",query:" fixture "},{providers:["wikidata"],search});
+ assert.deepEqual(hits,[external]);assert.deepEqual(calls,[["wikidata","fixture"]]);assert.equal(g.nodes.has(external.id),false);
+ await assert.rejects(searchCandidates({provider:"wikidata",query:"fixture"},{providers:[],search}),/not authorized/);
+ await assert.rejects(searchCandidates({provider:"wikidata",query:"x".repeat(121)},{providers:["wikidata"],search}),/not authorized/);
+ const controller=new AbortController();controller.abort();await assert.rejects(searchCandidates({provider:"wikidata",query:"fixture"},{providers:["wikidata"],signal:controller.signal,search}),/cancelled/);
+ assert.equal(calls.length,1);
 });

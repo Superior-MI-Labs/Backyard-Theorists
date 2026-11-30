@@ -3,7 +3,7 @@ import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from ".
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
-import {publicNode,privateScope} from "./commands.mjs";
+import {publicNode,privateScope ,searchCandidates,discoveryParameters} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
@@ -736,7 +736,8 @@ function openDiscovery(query=""){if(query&&query.slice(0,120)!==discovery.query)
 async function runDiscovery(){
  const q=discovery.query.trim();if(!q||!discovery.providers.length)return;
  const epoch=++discovery.epoch;discovery.busy=true;discovery.results=[];renderDiscovery();
- const results=await Promise.all(discovery.providers.map(async provider=>{try{return {provider,nodes:await searchProvider(provider,q)}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
+ const providers=discoveryParameters(discovery.providers).properties.provider.enum;
+ const results=await Promise.all(providers.map(async provider=>{try{return {provider,nodes:await searchCandidates({provider,query:q},{providers})}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
  if(epoch!==discovery.epoch)return;discovery.busy=false;discovery.results=results;if(state.view==="discover")renderDiscovery();
 }
 function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
@@ -763,7 +764,7 @@ function renderDiscovery(){
  urlForm.append(url,urlSubmit,urlStatus);urlForm.onsubmit=async e=>{e.preventDefault();urlSubmit.disabled=true;const original=state;urlStatus.textContent="Resolving public resource…";try{const n=await resolvePublicUrl(url.value);if(state===original&&urlForm.isConnected)addExternal(n)}catch(err){if(urlForm.isConnected)urlStatus.textContent=err.message}finally{urlSubmit.disabled=false}};
  s.append(heading("Explore a website or repository"),note("Public URLs only. Supported wiki, DOI and GitHub repository URLs are resolved through registered APIs. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links."),urlForm);
  if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
- const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.maxLength=120;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
+ const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.maxLength=discoveryParameters(discovery.providers).properties.query.maxLength;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
  const providerGrid=el("div",null,"provider-grid");for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const c=el("div",null,"card");c.append(check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)}),el("small",p.scope+" · "+p.license));providerGrid.append(c)}f.append(providerGrid);
  const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}

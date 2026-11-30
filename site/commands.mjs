@@ -43,26 +43,42 @@ export function createCommands(graph,{scope=null}={}){
  return {execute};
 }
 
+// Shared typed public discovery operation. Search returns candidates, not graph mutations.
+// Callers separately authorize providers, manage budgets and decide whether to ingest.
+export function discoveryParameters(providers=[]){
+ const allowed=[...new Set(providers)].filter(p=>Object.hasOwn(PROVIDERS,p)&&PROVIDERS[p].searchable!==false);
+ return {type:"object",properties:{provider:{type:"string",enum:allowed},query:stringArg("Public search terms sent to selected provider",120)},required:["provider","query"],additionalProperties:false};
+}
+export function validateDiscovery(args,parameters){
+ if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).sort().join(",")!=="provider,query"||!parameters.properties.provider.enum.includes(args.provider)||typeof args.query!=="string"||!args.query.trim()||args.query.length>parameters.properties.query.maxLength||/[\x00-\x1f]/.test(args.query))throw Error("Public provider or query not authorized");
+ return {provider:args.provider,query:args.query.trim()};
+}
+export async function searchCandidates(args,{providers=[],signal,search=searchProvider}={}){
+ const {provider,query}=validateDiscovery(args,discoveryParameters(providers));
+ const active=()=>{if(signal?.aborted)throw Error("Discovery cancelled")};active();
+ const hits=await search(provider,query);active();
+ if(!Array.isArray(hits))throw Error("Invalid provider result");
+ return hits.filter(n=>publicNode(n)&&n.external&&n.type==="external"&&parseExternal(n.id)?.provider===provider&&n.provider===provider&&parseExternal(n.id)?.key===n.key).slice(0,12);
+}
 // Optional session-bound public discovery. No unrestricted URL tool or private query source.
 export function discoveryTools(providers=[]){
- const allowed=[...new Set(providers)].filter(p=>Object.hasOwn(PROVIDERS,p)&&PROVIDERS[p].searchable!==false);
+ const parameters=discoveryParameters(providers),allowed=parameters.properties.provider.enum;
  if(!allowed.length)return [];
  return [
- {type:"function",function:{name:"nexus_discover",description:"Search an explicitly enabled public provider. Query is sent to that provider.",parameters:{type:"object",properties:{provider:{type:"string",enum:allowed},query:{type:"string"}},required:["provider","query"],additionalProperties:false}}},
+ {type:"function",function:{name:"nexus_discover",description:"Search an explicitly enabled public provider. Query is sent to that provider.",parameters}},
  {type:"function",function:{name:"nexus_retrieve",description:"Retrieve public relationships for an already indexed external node from an enabled provider.",parameters:{type:"object",properties:{id:{type:"string"}},required:["id"],additionalProperties:false}}}
  ];
 }
 export function createDiscoveryCommands(graph,{providers=[],signal,search=searchProvider,expand=expandProvider}={}){
- const allowed=new Set(discoveryTools(providers)[0]?.function.parameters.properties.provider.enum||[]);
+ const parameters=discoveryParameters(providers),allowed=new Set(parameters.properties.provider.enum);
  let remaining=4;
  const assertActive=()=>{if(signal?.aborted)throw Error("Investigation cancelled")};
  function spend(){assertActive();if(!remaining)throw Error("External retrieval budget reached");remaining--}
  async function execute(name,args){
   if(!args||typeof args!=="object"||Array.isArray(args))throw Error("Invalid discovery arguments");
   if(name==="nexus_discover"){
-   if(Object.keys(args).sort().join(",")!=="provider,query"||!allowed.has(args.provider)||typeof args.query!=="string"||!args.query.trim()||args.query.length>120||/[\x00-\x1f]/.test(args.query))throw Error("Public provider or query not authorized");
-   spend();let hits;try{hits=await search(args.provider,args.query)}catch{assertActive();return {provider:args.provider,items:[],remaining,error:"Provider unavailable"}}assertActive();
-   const nodes=hits.filter(n=>publicNode(n)&&parseExternal(n.id)?.provider===args.provider).slice(0,12);
+   validateDiscovery(args,parameters);
+   spend();let nodes;try{nodes=await searchCandidates(args,{providers:[...allowed],signal,search})}catch{assertActive();return {provider:args.provider,items:[],remaining,error:"Provider unavailable"}}assertActive();
    graph.ingest({nodes,edges:[]});
    return {provider:args.provider,items:nodes.map(summary),remaining};
   }
