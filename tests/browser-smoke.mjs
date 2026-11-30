@@ -11,6 +11,11 @@ try{
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto(origin);await page.locator(".graph-node").first().waitFor();
  assert.equal(await page.locator('[data-node="work:foundation-particle-masses"]').count(),1);
+ const moreTools=page.getByRole("button",{name:"More tools",exact:true}),extraTools=page.locator("#graph-extra-tools");
+ assert.equal(await moreTools.getAttribute("aria-expanded"),"false");assert.equal(await extraTools.isVisible(),false);
+ await moreTools.click();assert.equal(await moreTools.getAttribute("aria-expanded"),"true");assert.equal(await extraTools.isVisible(),true);
+ await moreTools.click();assert.equal(await extraTools.isVisible(),false);
+ assert.equal(await page.getByRole("button",{name:"Expand selection",exact:true}).isEnabled(),false);
  const guide=page.getByRole("region",{name:"Start exploring Nexus"});await guide.waitFor();
  await guide.getByRole("button",{name:"Find a topic"}).click();assert.ok(await page.getByRole("searchbox",{name:"Search knowledge"}).evaluate(n=>n===document.activeElement));
  await guide.getByRole("button",{name:"Ask a research question"}).click();await page.getByRole("textbox",{name:"Investigation question"}).waitFor();
@@ -142,7 +147,7 @@ try{
  await page.getByRole("menuitem",{name:"Pin node",exact:true}).click();
  await ex.locator("circle").nth(1).click({button:"right"});
  await page.getByRole("menuitem",{name:"Hide from canvas",exact:true}).click();
- assert.equal(await ex.count(),0);await page.getByRole("button",{name:"Restore hidden",exact:true}).click();await ex.waitFor();
+ assert.equal(await ex.count(),0);await moreTools.click();await page.getByRole("button",{name:"Restore hidden",exact:true}).click();await ex.waitFor();assert.equal(await moreTools.getAttribute("aria-expanded"),"true");
  // Preserve citation and canvas state across reload, including explicit remote restoration.
  await ex.locator("circle").nth(1).click();
  await page.getByRole("button",{name:"Collect citation",exact:true}).click();
@@ -166,6 +171,7 @@ try{
  await page.getByRole("textbox",{name:"Relationship reason"}).fill("Private fixture analogy");
  await page.getByRole("button",{name:"Save private proposal",exact:true}).click();
  await page.locator('.graph-edge[data-edge*="private"]').waitFor();
+ if((await moreTools.getAttribute("aria-expanded"))==="false")await moreTools.click();
  await page.getByRole("button",{name:"Group by type",exact:true}).click();
  assert.ok(await ex.count());assert.ok(await ex2.count());
  await page.getByRole("button",{name:"Research workspace",exact:true}).first().click();
