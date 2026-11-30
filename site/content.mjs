@@ -1,9 +1,10 @@
 // Local, deterministic content projection. No network, execution or inference of truth.
 export const CONTENT_BYTES=128*1024, SECTION_CHARS=4096, SECTION_LIMIT=32;
 export const PDF_BYTES=16*1024*1024, PDF_PAGES=16;
-export const officeKind=n=>["docx","pptx","odt"].includes(String(n?.label||"").split(".").at(-1).toLowerCase())?String(n.label).split(".").at(-1).toLowerCase():null;
+export const officeKind=n=>["docx","pptx","odt","xlsx"].includes(String(n?.label||"").split(".").at(-1).toLowerCase())?String(n.label).split(".").at(-1).toLowerCase():null;
+export const transcriptKind=n=>["srt","vtt"].includes(String(n?.label||"").split(".").at(-1).toLowerCase())?String(n.label).split(".").at(-1).toLowerCase():null;
 export const canIndex=n=>n?.type==="local-file"&&(n.mime==="text/plain"||n.format==="PDF"||!!officeKind(n));
-export const contentBudget=n=>n.format==="PDF"?"PDF text: up to 16 MiB input, 16 pages and 32 sections; no OCR.":officeKind(n)?"Office XML text: up to 16 MiB package, 16 parts, 1 MiB per XML part and 32 sections.":"UTF-8 text: up to 128 KiB and 32 sections.";
+export const contentBudget=n=>n.format==="PDF"?"PDF text: up to 16 MiB input, 16 pages and 32 sections; no OCR.":officeKind(n)==="xlsx"?"Workbook cells and cached formula values: up to 16 MiB, 12 sheets, 200 rows per sheet, 2000 cells and 32 sections.":transcriptKind(n)?"Timed caption cues: up to 128 KiB and 32 cues. No audio transcription.":officeKind(n)?"Office XML text: up to 16 MiB package, 16 parts, 1 MiB per XML part and 32 sections.":"UTF-8 text: up to 128 KiB and 32 sections.";
 const title=s=>s.replace(/^#{1,6}\s+/,"").trim().slice(0,100);
 const heading=s=>/^#{1,6}\s+\S/.test(s);
 export function sections(text){
@@ -45,6 +46,8 @@ export function referenceMentions(text){
 export async function extractContent(file,node){
  if(!canIndex(node)||!file)throw Error("Unsupported content format");
  if(node.format==="PDF"){const {extractPdf}=await import("./pdf-content.mjs");return extractPdf(file)}
+ if(officeKind(node)==="xlsx"){const {extractSpreadsheet}=await import("./spreadsheet-content.mjs");return extractSpreadsheet(file)}
+ if(transcriptKind(node)){const {extractTranscript}=await import("./transcript-content.mjs");return extractTranscript(file,transcriptKind(node))}
  if(officeKind(node)){const {extractOffice}=await import("./office-content.mjs");return extractOffice(file,officeKind(node))}
  const bytes=await file.slice(0,CONTENT_BYTES).arrayBuffer(),text=new TextDecoder().decode(bytes,{stream:file.size>CONTENT_BYTES});
  const result=sections(text);

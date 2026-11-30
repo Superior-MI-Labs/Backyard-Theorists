@@ -128,7 +128,7 @@ def transport(token, provider):
             return result
     return session, get
 
-def authorize(provider, client):
+def authorize(provider, client, *, content=False):
     config = json.loads(client.read_text())
     installed = config.get("installed", {})
     if installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/auth" and installed.get("auth_uri") != "https://accounts.google.com/o/oauth2/v2/auth":
@@ -136,7 +136,7 @@ def authorize(provider, client):
     if installed.get("token_uri") != "https://oauth2.googleapis.com/token":
         raise ValueError("Unexpected OAuth token endpoint")
     from google_auth_oauthlib.flow import InstalledAppFlow
-    scope = SCOPES[provider]
+    scope = ("https://www.googleapis.com/auth/gmail.readonly" if provider=="gmail" else "https://www.googleapis.com/auth/drive.readonly") if content else SCOPES[provider]
     flow = InstalledAppFlow.from_client_config({"installed": installed}, scopes=[scope], autogenerate_code_verifier=True)
     creds = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True,
                                   timeout_seconds=120, access_type="online", prompt="select_account")
