@@ -324,7 +324,7 @@ export async function expandProvider(id){
    root.properties=[{property:"Path",value:text(data.path,400)},{property:"Git object",value:text(data.sha,40)},{property:"Size",value:String(data.size??"Not supplied")}];
    // Inert, bounded UTF-8 excerpt, only from explicit file retrieval; no raw host, download or execution.
    if(Number.isSafeInteger(data.size)&&data.size<=65536&&data.encoding==="base64"&&typeof data.content==="string"&&data.content.length<=100000&&/\.(?:md|txt|json|ya?ml|py|js|mjs|ts|css|html|xml|csv|rs|go|c|h|cpp|java|sh)$/i.test(data.path)){
-    try{const bytes=Uint8Array.from(atob(data.content.replace(/\s/g,"")),c=>c.charCodeAt(0)),decoded=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(!decoded.includes("\u0000"))root.previewText=decoded.slice(0,12000)}catch{}
+    try{const bytes=Uint8Array.from(atob(data.content.replace(/\s/g,"")),c=>c.charCodeAt(0)),decoded=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(!decoded.includes("\u0000")){root.previewText=decoded.slice(0,12000);root.previewPartial=decoded.length>12000}}catch{}
    }
    return {root:id,nodes,edges,truncated:!root.previewText||data.size>12000}
   }
