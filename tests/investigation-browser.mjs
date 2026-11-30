@@ -105,7 +105,14 @@ try{
  await inline.getByRole("heading",{name:"Selected investigation resources",exact:true}).waitFor();
  await inline.getByRole("textbox",{name:"Investigation question"}).fill("Compare selected public resources");await inline.getByRole("button",{name:"Start investigation",exact:true}).click();
  await inline.getByText(/Explored 2 selected public resources/).waitFor();
- await inline.getByRole("button",{name:"Close investigation panel",exact:true}).click();
+ await inline.getByRole("button",{name:"Explore finding and sources",exact:true}).click();
+ const findingPanel=page.getByRole("region",{name:"Graph finding operation"});await findingPanel.waitFor();
+ assert.equal(await findingPanel.getByText("Matches inspected indexed projection",{exact:true}).count(),2);
+ assert.equal(await page.locator(".operation-membership[data-result-member]").count(),2);
+ assert.equal(await findingPanel.getByRole("button",{name:"Inspect cited resource",exact:true}).count(),2);
+ const findingMarker=page.getByRole("button",{name:"Finding operation: Investigation finding",exact:true});
+ await findingPanel.getByRole("button",{name:"Close finding",exact:true}).click();await findingMarker.focus();await page.keyboard.press("Enter");await findingPanel.waitFor();
+ await findingPanel.getByRole("button",{name:"Close finding",exact:true}).click();
  await page.locator("#details").getByRole("button",{name:"Investigate this resource",exact:true}).click();
  await page.getByRole("heading",{name:"Selected investigation resource",exact:true}).waitFor();
  await page.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
