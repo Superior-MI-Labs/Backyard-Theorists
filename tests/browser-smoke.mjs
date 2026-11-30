@@ -182,6 +182,17 @@ try{
  await page.locator(".text-preview").waitFor();
  assert.ok((await page.locator(".text-preview").innerText()).includes("window.__privateExecuted"));
  assert.equal(await page.evaluate(()=>window.__privateExecuted),undefined);
+ await page.getByRole("button",{name:"Index text content",exact:true}).click();
+ await page.getByRole("button",{name:"Explore document sections",exact:true}).waitFor();
+ await page.getByRole("button",{name:"Explore document sections",exact:true}).click();
+ const section=page.locator('.graph-node[aria-label="Private section: Text section 1"]');await section.waitFor();
+ await page.getByRole("button",{name:"Fit",exact:true}).click();await section.locator("circle").nth(1).click();
+ await page.getByRole("button",{name:"Open details",exact:true}).click();
+ await page.locator(".text-preview").waitFor();
+ assert.ok((await page.locator(".text-preview").innerText()).includes("window.__privateExecuted"));
+ assert.equal(await page.evaluate(()=>window.__privateExecuted),undefined);
+ assert.ok(!(await page.evaluate(()=>JSON.stringify(history.state))).includes("private-fixture"));
+ assert.ok(!(await page.evaluate(()=>JSON.stringify(history.state))).includes("window.__privateExecuted"));
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.locator('.graph-node[aria-label="Private file: private-fixture.csv"]').locator("circle").nth(1).click();
