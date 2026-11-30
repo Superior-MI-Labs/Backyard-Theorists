@@ -93,7 +93,20 @@ try{
  const inline=page.getByRole("region",{name:"Graph investigation panel"});await inline.waitFor();await inline.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
  await inline.getByRole("textbox",{name:"Investigation question"}).fill("Explain selected resource in graph");await inline.getByRole("button",{name:"Start investigation",exact:true}).click();await inline.getByText(/Explored the selected public resource/).waitFor();
  assert.equal(await page.locator("#content").getAttribute("data-focus"),graphBefore);assert.ok(await page.locator(".graph-node").count());
- await inline.getByRole("button",{name:"Close investigation panel",exact:true}).click();await page.locator("#details").getByRole("button",{name:"Investigate this resource",exact:true}).click();
+ await inline.getByRole("button",{name:"Close investigation panel",exact:true}).click();
+ const first=page.locator('.graph-node[data-node="urrt-archive-01"]');await first.waitFor();
+ const other=await page.locator('.graph-node').evaluateAll(ns=>ns.find(n=>n.dataset.node!=="urrt-archive-01")?.dataset.node);
+ assert.ok(other);
+ // Explicit keyboard multi-selection from the existing focused resource.
+ await first.focus();await page.keyboard.press("Enter");
+ const secondNode=page.locator('[data-node='+JSON.stringify(other)+']');
+ await secondNode.focus();await page.keyboard.press("Shift+Space");
+ await page.locator("#details").getByRole("button",{name:"Investigate selected resources",exact:true}).click();
+ await inline.getByRole("heading",{name:"Selected investigation resources",exact:true}).waitFor();
+ await inline.getByRole("textbox",{name:"Investigation question"}).fill("Compare selected public resources");await inline.getByRole("button",{name:"Start investigation",exact:true}).click();
+ await inline.getByText(/Explored 2 selected public resources/).waitFor();
+ await inline.getByRole("button",{name:"Close investigation panel",exact:true}).click();
+ await page.locator("#details").getByRole("button",{name:"Investigate this resource",exact:true}).click();
  await page.getByRole("heading",{name:"Selected investigation resource",exact:true}).waitFor();
  await page.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
  await page.getByRole("textbox",{name:"Investigation question"}).fill("What is this?");
