@@ -4,8 +4,9 @@ import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from ".
 import {can} from "./capabilities.mjs";
 import {publicNode} from "./commands.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
-import {localEmbeddingModel} from "./models.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled} from "./investigation.mjs";
+import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
+import {MODES} from "./investigation-modes.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -43,7 +44,8 @@ const storageKey="backyard-nexus-workspace-v1";
 let local=normalizeResearch({}),data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
 const localSets=new Map(),previewURLs=new Set(),indexBusy=new Set(),privateHistory=new Map();
 let privateHistoryId=0;
-function releasePreviews(){for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
+let visionController=null;
+function releasePreviews(){visionController?.abort();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear()}
 function localHandle(n){return localSets.get(n.collectionId)?.handles.get(n.id)}
 function localPreviewURL(n){const url=URL.createObjectURL(previewBlob(localHandle(n),n));previewURLs.add(url);return url}
 function downloadLocal(n){const f=localHandle(n);if(!f)return;const url=URL.createObjectURL(f.slice(0,f.size,"application/octet-stream")),a=anchor("Download",url);a.download=n.label;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -395,13 +397,29 @@ async function renderMaterial(s,n){
  else s.append(el("p",n.item.rights,"muted"),anchor("Open original / download ↗",n.url,"card"));
  if(n.format==="PDF"){const f=el("iframe",null,"preview pdf");f.title=n.label;if(n.local)f.setAttribute("sandbox","");f.src=n.local?localPreviewURL(n):n.url;s.append(f,note("If your browser does not support embedded PDFs, use the original file."));return}
  if(n.format==="Video"||n.format==="Audio"){const media=el(n.format==="Video"?"video":"audio",null,"preview media-player");media.controls=true;media.preload="metadata";media.src=localPreviewURL(n);s.append(media,note("Playback depends on your browser's supported codecs. No remote player or service is used."));return}
- if(n.format==="Image"){const v=el("div",null,"preview image-view"),im=el("img");im.src=n.local?localPreviewURL(n):n.url;im.alt=n.label;const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);return}
+ if(n.format==="Image"){const v=el("div",null,"preview image-view"),im=el("img");im.src=n.local?localPreviewURL(n):n.url;im.alt=n.label;const scale=el("input");scale.type="range";scale.min="25";scale.max="250";scale.value="100";scale.setAttribute("aria-label","Image zoom");scale.oninput=()=>{im.style.maxWidth="none";im.style.width=scale.value+"%"};const label=el("label","Zoom ","field");label.append(scale);v.append(im);s.append(label,v);if(n.local&&ollamaEnabled()&&["image/png","image/jpeg","image/webp"].includes(n.mime))renderVision(s,n,file);return}
  const preview=el("div","Loading preview…","preview");s.append(preview);const epoch=renderEpoch;
  try{const res=n.local?{text:await file.slice(0,MAX_PREVIEW).text(),truncated:file.size>MAX_PREVIEW}:await readBounded(n.url);if(epoch!==renderEpoch||!preview.isConnected)return;preview.replaceChildren();
   if(n.format==="Dataset"){const rows=csvRows(res.text),wrap=el("div",null,"table-wrap"),table=el("table",null,"data-table");for(let i=0;i<rows.length;i++){const tr=el("tr");for(const value of rows[i].slice(0,80))tr.append(el(i===0?"th":"td",value));table.append(tr)}wrap.append(table);preview.append(wrap,note("Preview up to 200 data rows and 80 columns. Download the original for the complete dataset."))}
   else{preview.append(el("pre",res.text,"text-preview"));if(n.format==="Markdown"||n.local)preview.prepend(note("Inert source preview; embedded scripts, markup and remote images are not executed."))}
   if(res.truncated)preview.append(note("Preview limited to 1 MiB. Open the original for all content."));
  }catch{if(preview.isConnected)preview.textContent="Preview unavailable. Open the original file."}
+}
+function renderVision(parent,n,file){
+ const panel=el("details");panel.append(el("summary","Local AI image analysis"),note("Optional: sends this selected image and question to your trusted local Ollama daemon only. No hosted provider, automatic indexing, identity recognition or saved findings. Use a local-only vision model with cloud features disabled."));
+ const model=el("input"),question=el("textarea"),output=el("pre","","text-preview");
+ model.placeholder="Installed local vision model";model.setAttribute("aria-label","Vision model tag");question.placeholder="Describe visible features";question.value="Describe the visible content and identify uncertainties.";question.maxLength=500;question.setAttribute("aria-label","Image question");
+ const cancel=button("Cancel image analysis",()=>visionController?.abort());cancel.disabled=true;
+ const run=button("Analyze selected image",async()=>{
+  if(visionController)return;
+  if(!confirm("Send this selected local image (up to 4 MiB) and question to the local Ollama daemon? Verify cloud features are disabled."))return;
+  const controller=new AbortController();visionController=controller;run.disabled=true;cancel.disabled=false;output.textContent="Analyzing locally…";
+  const timer=setTimeout(()=>controller.abort(),90000);
+  try{const result=await analyzeImage(file,model.value,question.value,{signal:controller.signal});if(panel.isConnected)output.textContent="Unreviewed model observation · "+model.value+"\n"+result}
+  catch(e){if(panel.isConnected)output.textContent=controller.signal.aborted?"Cancelled or timed out":e.message}
+  finally{clearTimeout(timer);if(visionController===controller)visionController=null;run.disabled=false;cancel.disabled=true}
+ });
+ panel.append(model,question,run,cancel,output);parent.append(panel)
 }
 function renderCompare(){
  const c=state.compare,s=sheet("Historical comparison","Compare source-scoped definitions without overwriting or merging them.");
@@ -675,26 +693,27 @@ function renderSemantic(parent){
  if(semanticUI.results.length)block.append(button("Explore semantic candidates",()=>exploreInvestigationNodes(semanticUI.results.map(x=>x.id)),"semantic-candidate"));
  parent.append(block)
 }
-let investigation={goal:"",model:"deterministic",tag:"",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
+let investigation={goal:"",model:"deterministic",tag:"",mode:"researcher",providers:[],controller:null,trace:[],result:null,saved:false,accepted:new Set()};
 function renderInvestigation(){
  const s=sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
- s.append(note("Deterministic mode uses existing search and graph operations, not AI. Local Ollama is optional and receives only the explicitly entered question and public results. Use an installed tool-capable model and a trusted local-only Ollama server; no hosted inference is configured."));
+ s.append(note("Deterministic mode uses existing search and graph operations, not AI. Local Ollama is optional and receives only the explicitly entered question and public results. Hosted Groq/OpenRouter requires the optional loopback companion and operator-configured credentials. Hosted requests transmit the public question and inspected public data; provider charges and retention rules may apply."));
  const goal=el("textarea");goal.maxLength=500;goal.value=investigation.goal;goal.placeholder="Public topic or question (e.g. URRT)";goal.setAttribute("aria-label","Investigation question");goal.disabled=!!investigation.controller;goal.oninput=()=>investigation.goal=goal.value;
- const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"]]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
+ const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"],...Object.entries(HOSTED_MODELS).map(([id,label])=>[id,"Hosted "+label+" (local companion)"])]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
  s.append(goal,mode);
- if(investigation.model==="ollama"){const tag=el("input");tag.value=investigation.tag;tag.placeholder="Installed local model tag";tag.setAttribute("aria-label","Ollama model tag");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag);
+ if(investigation.model!=="deterministic"){const preset=el("select");preset.setAttribute("aria-label","Investigation operating mode");for(const [id,p] of Object.entries(MODES)){const opt=el("option",p.label+" · "+p.steps+" steps");opt.value=id;preset.append(opt)}preset.value=investigation.mode;preset.disabled=!!investigation.controller;preset.onchange=()=>{investigation.mode=preset.value;renderInvestigation()};s.append(preset,note(MODES[investigation.mode].instruction));const tag=el("input");tag.value=investigation.tag;tag.placeholder=investigation.model==="ollama"?"Installed local model tag":"Operator-configured hosted model ID";tag.setAttribute("aria-label",investigation.model==="ollama"?"Ollama model tag":"Hosted model ID");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag);
   const permissions=el("details");permissions.append(el("summary","Optional public provider retrieval"),note("Selected providers may receive public query terms chosen by the model. Maximum four retrieval operations per session. No private resources are available."));
   for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const label=el("label",null,"check"),input=el("input");input.type="checkbox";input.checked=investigation.providers.includes(id);input.disabled=!!investigation.controller;input.onchange=()=>{investigation.providers=input.checked?[...new Set([...investigation.providers,id])]:investigation.providers.filter(v=>v!==id)};label.append(input,document.createTextNode(p.label));permissions.append(label)}
-  s.append(permissions)}
+  if(MODES[investigation.mode].discovery)s.append(permissions)}
  const status=el("p",investigation.controller?"Investigation running…":investigation.result?.status||"Ready","muted"),start=button("Start investigation",async()=>{
   if(investigation.controller)return;
   try{
    if(!investigation.goal.trim())throw Error("Enter a public research question");
-   const model=investigation.model==="ollama"?ollamaModel(investigation.tag):deterministicModel();
-   const providers=investigation.model==="ollama"?investigation.providers.slice():[];
-   if(investigation.model==="ollama"&&!confirm("Send this public question and public graph results to the local Ollama endpoint? "+(providers.length?"Model-generated public queries may also be sent to: "+providers.map(id=>PROVIDERS[id].label).join(", ")+". ":"")+"Do not include private information."))return;
+   const isAI=investigation.model!=="deterministic",preset=isAI?investigation.mode:"researcher";
+   const model=investigation.model==="ollama"?ollamaModel(investigation.tag):isAI?hostedModel(investigation.model,investigation.tag):deterministicModel();
+   const providers=isAI&&MODES[preset].discovery?investigation.providers.slice():[];
+   if(isAI&&!confirm((investigation.model==="ollama"?"Send public question and results to local Ollama?":"Send public question and results to "+HOSTED_MODELS[investigation.model]+" via the local companion? Provider charges and retention rules may apply.")+" "+(providers.length?"Model-generated public queries may also be sent to: "+providers.map(id=>PROVIDERS[id].label).join(", ")+". ":"")+"Do not include private information."))return;
    const controller=new AbortController();investigation.controller=controller;investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();renderInvestigation();
-   investigation.result=await investigate({graph,model,goal:investigation.goal,providers,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
+   investigation.result=await investigate({graph,model,goal:investigation.goal,providers,mode:preset,signal:controller.signal,onEvent:e=>{investigation.trace.push(e);if(state.view==="investigate")renderInvestigation()}});
    investigation.controller=null;if(state.view==="investigate")renderInvestigation();
   }catch(e){investigation.controller=null;if(state.view==="investigate")status.textContent=e.message}
  },"primary");start.disabled=!!investigation.controller;
@@ -720,7 +739,7 @@ function renderInvestigation(){
  for(const id of result.citations){const n=graph.nodes.get(id);if(publicNode(n))s.append(nodeRow(n,()=>openDetail(id)))}
  const save=button(investigation.saved?"Finding retained":"Accept finding into workspace",()=>{
   if(investigation.saved||!result.citations.length||!result.citations.every(id=>publicNode(graph.nodes.get(id))))return;
-  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,created:new Date().toISOString(),sources:result.sources});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
+  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,mode:result.mode,created:new Date().toISOString(),sources:result.sources});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
  });save.disabled=investigation.saved||!result.citations.length;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
  renderSemantic(s);
 }

@@ -51,7 +51,7 @@ export function putRelation(local,v){
 export function findingRecord(v){
  if(!v||typeof v.id!=="string"||!/^finding-[a-z0-9-]{1,80}$/.test(v.id)||!string(v.goal,500).trim()||!string(v.finding,3000).trim()||!string(v.model,200)||!Array.isArray(v.sources)||!v.sources.length||v.sources.length>12||v.sources.some(s=>!s||!id(s.id)||isLocalId(s.id)))return null;
  const sources=v.sources.map(s=>({id:s.id,label:string(s.label,180),revision:string(s.revision,200),locator:string(s.locator,1000)}));
- return {id:v.id,goal:string(v.goal,500),finding:string(v.finding,3000),model:string(v.model,200),created:date(v.created),sources,status:"unreviewed"};
+ return {id:v.id,goal:string(v.goal,500),finding:string(v.finding,3000),model:string(v.model,200),mode:string(v.mode,40),created:date(v.created),sources,status:"unreviewed"};
 }
 export function addFinding(local,v){
  const finding=findingRecord(v);if(!finding)throw Error("A finding requires inspected public sources");
