@@ -24,7 +24,7 @@ jobs:
       - run: python -m json.tool dist/catalog.json > /dev/null
       - run: node --test tests/*.test.mjs
       - name: Verify PDF extractor syntax
-        run: node --check site/pdf-content.mjs && node --check site/office-content.mjs && node --check site/file-references.mjs && node --check site/capabilities.mjs && node --check site/connector-snapshot.mjs && node --check site/commands.mjs && node --check site/investigation.mjs && node --check site/models.mjs && node --check site/semantic.mjs && node --check site/investigation-modes.mjs
+        run: node --check site/pdf-content.mjs && node --check site/office-content.mjs && node --check site/file-references.mjs && node --check site/capabilities.mjs && node --check site/connector-snapshot.mjs && node --check site/commands.mjs && node --check site/investigation.mjs && node --check site/models.mjs && node --check site/semantic.mjs && node --check site/investigation-modes.mjs && node --check site/live-account.mjs
       - name: Browser smoke tests
         run: node tests/browser-smoke.mjs
       - name: PDF extraction browser qualification

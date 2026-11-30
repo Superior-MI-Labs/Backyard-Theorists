@@ -2,7 +2,8 @@ import {canIndex,extractContent,contentBudget,officeKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT} from "./resources.mjs";
 import {can} from "./capabilities.mjs";
-import {publicNode} from "./commands.mjs";
+import {publicNode,privateScope} from "./commands.mjs";
+import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
@@ -631,10 +632,47 @@ async function renderRemembered(container){
    input.onchange=()=>{const file=input.files?.[0];if(file)report(async()=>{await verifyReference(record,file);loadRemembered(record,file)});input.value=""};
    c.append(el("h3","Remembered reference "+(i+1)),el("small",record.size.toLocaleString()+" bytes · SHA-256 "+record.digest.slice(0,12)+"…"),el("p",localSets.has(record.id)?"Loaded in this session":"Not loaded","muted"));
    if(!localSets.has(record.id)){c.append(button("Re-select exact file",()=>input.click()),input);if(record.handle)c.append(button("Reopen read-only handle",()=>report(async()=>loadRemembered(record,await reopenHandle(record)))))}
-   c.append(button("Forget reference",()=>report(async()=>{await forgetReference(record.id);if(localSets.has(record.id)){graph.removeLocal(record.id);localSets.delete(record.id);privateHistory.clear()}})));container.append(c)
+   c.append(button("Forget reference",()=>report(async()=>{await forgetReference(record.id);if(localSets.has(record.id)){removeCollection(record.id)}})));container.append(c)
   }
   if(!records.length)container.append(note("No remembered references."));
  }catch(e){if(container.isConnected)status.textContent="Reference storage unavailable: "+e.message}
+}
+let privateRun=null,accountUI={code:"",limit:10,busy:false,message:"",collection:null};
+function clearPrivateRun(){privateRun?.controller?.abort();privateRun=null}
+function removeCollection(id){clearPrivateRun();graph.removeLocal(id);localSets.delete(id);privateHistory.clear();if(accountUI.collection===id)accountUI.collection=null}
+function renderLiveAccount(parent){
+ if(!connectorImportEnabled())return;
+ const panel=el("details");panel.append(el("summary","Live account metadata (local companion)"),note("Start the local companion with a Desktop OAuth client and confirm the exact account in the terminal. Pairing code stays in memory. Up to five explicit refreshes in 15 minutes; no message bodies, writes or automatic polling."));
+ const code=el("input"),limit=el("input"),status=el("p",accountUI.message,"muted");code.type="password";code.autocomplete="off";code.value=accountUI.code;code.setAttribute("aria-label","Account pairing code");code.oninput=()=>accountUI.code=code.value;limit.type="number";limit.min="1";limit.max="20";limit.value=accountUI.limit;limit.setAttribute("aria-label","Account refresh limit");limit.oninput=()=>accountUI.limit=Number(limit.value);
+ const run=async action=>{
+  if(accountUI.busy||!confirm(action==="refresh"?"Retrieve bounded metadata from the account confirmed in your terminal?":"Disconnect the paired account and remove its loaded collection?"))return;
+  accountUI.busy=true;code.disabled=limit.disabled=refresh.disabled=disconnect.disabled=true;const original=state,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+  try{const b=await accountAction(accountUI.code,action,accountUI.limit,{signal:controller.signal});
+   if(action==="disconnect"){if(accountUI.collection)removeCollection(accountUI.collection);accountUI.code="";accountUI.message="Disconnected. Revoke Google consent separately if desired."}
+   else if(state===original&&panel.isConnected){graph.ingestLocal(b);if(accountUI.collection)removeCollection(accountUI.collection);localSets.set(b.collection,b);accountUI.collection=b.collection;accountUI.message="Account metadata refreshed."}
+  }catch(e){accountUI.message=e.message}
+  finally{clearTimeout(timer);accountUI.busy=false;if(state.view==="local")renderLocal()}
+ };
+ const refresh=button("Refresh authorized metadata",()=>run("refresh")),disconnect=button("Disconnect authorized account",()=>run("disconnect"));
+ code.disabled=limit.disabled=refresh.disabled=disconnect.disabled=accountUI.busy;panel.open=!!accountUI.code||!!accountUI.message;panel.append(code,limit,refresh,disconnect,status);parent.append(panel)
+}
+function renderPrivateRun(parent){
+ const p=privateRun;if(!p)return;
+ const panel=el("div",null,"card");panel.append(heading("Private local investigation"),note("Selected collection only. Indexed sections and metadata may be sent to a trusted local Ollama daemon. Disable cloud features and use a locally installed model. Nothing is retained, exported, sent to hosted providers or used for external actions."));
+ const goal=el("textarea"),tag=el("input"),status=el("p",p.result?.status||"Ready","muted");goal.value=p.goal;goal.maxLength=500;goal.setAttribute("aria-label","Private investigation question");goal.oninput=()=>p.goal=goal.value;tag.value=p.tag;tag.setAttribute("aria-label","Private local model tag");tag.placeholder="Installed local model";tag.oninput=()=>p.tag=tag.value;
+ const start=button("Start private investigation",async()=>{
+  if(p.controller||!confirm("Allow this local-only model to inspect metadata and indexed text in this selected collection? Verify your Ollama daemon is offline or has cloud features disabled."))return;
+  const controller=new AbortController();p.controller=controller;p.result=null;p.trace=[];renderLocal();
+  try{p.result=await investigate({graph,model:ollamaModel(p.tag,{privateOnly:true}),goal:p.goal,scope:privateScope(graph,p.collection),mode:"researcher",signal:controller.signal,onEvent:e=>{p.trace.push(e);if(privateRun===p&&state.view==="local")renderLocal()}})}
+  catch(e){p.result={status:e.message}}
+  finally{p.controller=null;if(privateRun===p&&state.view==="local")renderLocal()}
+ });
+ goal.disabled=tag.disabled=start.disabled=!!p.controller;
+ const cancel=button("Cancel private investigation",()=>p.controller?.abort());cancel.disabled=!p.controller;
+ panel.append(goal,tag,start,cancel,button("Clear private investigation",()=>{clearPrivateRun();renderLocal()}),status);
+ for(const e of p.trace){const d=el("details");d.append(el("summary",e.step+" · "+e.name),el("pre",JSON.stringify(e.result,null,2),"text-preview"));panel.append(d)}
+ if(p.result?.finding)panel.append(heading("Unreviewed private finding"),el("p",p.result.finding),el("pre",JSON.stringify(p.result.sources,null,2),"text-preview"));
+ parent.append(panel)
 }
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
@@ -649,14 +687,16 @@ function renderLocal(){
  if(connectorImportEnabled()){const input=el("input");input.type="file";input.accept=".json,application/json";input.hidden=true;input.setAttribute("aria-label","Import private metadata snapshot");
  input.onchange=async()=>{const file=input.files?.[0];input.value="";if(!file)return;const original=state;try{const batch=await readSnapshot(file);if(state!==original)return;graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent="Private metadata imported: "+batch.nodes.length+" nodes."}catch(e){if(state===original)$("status").textContent=e.message}};
  connector.append(button("Import private metadata",()=>input.click()),input)}
- s.append(connector);
+ renderLiveAccount(connector);s.append(connector);
  const remembered=el("div");remembered.append(heading("Remembered file references"));s.append(remembered);renderRemembered(remembered);
  s.append(el("p","Session resource limit: "+[...graph.nodes.values()].filter(n=>n.local).length+" / "+LOCAL_LIMIT,"muted"));
  for(const b of localSets.values()){
   const root=graph.nodes.get(b.root),card=el("div",null,"card");
-  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",(b.connector?"Imported account metadata":b.handles.size+" files")+" · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{graph.removeLocal(b.collection);localSets.delete(b.collection);privateHistory.clear();change({...defaults(),view:"local"})}));
+  card.append(nodeRow(root,()=>openDetail(root.id)),el("small",(b.connector?"Imported account metadata":b.handles.size+" files")+" · "+[...graph.nodes.values()].filter(n=>n.collectionId===b.collection).length+" resource nodes"),button("Explore collection",()=>{change({...defaults(),view:"graph",focus:root.id,selected:root.id,visible:[root.id],expanded:[root.id],collection:"local"});drillResource(root)}),button("Remove collection",()=>{removeCollection(b.collection);change({...defaults(),view:"local"})}));
+  if(ollamaEnabled())card.append(button("Investigate this collection locally",()=>{clearPrivateRun();privateRun={collection:b.collection,goal:"",tag:"",controller:null,trace:[],result:null};renderLocal()}));
   s.append(card)
  }
+ renderPrivateRun(s);
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
 }
 let semantic=null,semanticUI={tag:"",query:"",results:[],controller:null,message:""};
@@ -744,6 +784,7 @@ function renderInvestigation(){
  renderSemantic(s);
 }
 function render(){
+ if(state.view!=="local")clearPrivateRun();
  releasePreviews();closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
  if(state.view==="investigate")renderInvestigation();else if(state.view==="local")renderLocal();else if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
 }
