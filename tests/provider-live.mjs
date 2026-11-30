@@ -10,14 +10,14 @@ try{
  const page=await browser.newPage();await page.goto(origin);
  const result=await page.evaluate(async()=>{
   const {searchProvider,expandProvider}=await import("./providers.mjs");
-  const queries=[["wikidata","electron"],["wikipedia","electron"],["dnd5e","fireball"],["crossref","quantum coherence"],["wikibooks","linear algebra"],["wikivoyage","Amsterdam"],["tvmaze","Star Trek"]];
+  const queries=[["wikidata","electron"],["wikipedia","electron"],["dnd5e","fireball"],["crossref","quantum coherence"],["wikibooks","linear algebra"],["wikivoyage","Amsterdam"],["tvmaze","Star Trek"],["gbif","Panthera leo"],["europepmc","quantum coherence"],["openlibrary","The Hobbit"]];
   return Promise.all(queries.map(async ([provider,query])=>{
    try{
     const hits=await searchProvider(provider,query);
     if(!hits.length)throw Error("No search results");
     const chosen=hits.find(x=>x.label.toLowerCase()===query)||hits[0];
     const expanded=await expandProvider(chosen.id);
-    return {provider,ok:true,identity:chosen.id,label:chosen.label,results:hits.length,nodes:expanded.nodes.length,edges:expanded.edges.length};
+    return {provider,ok:true,identity:chosen.id,label:chosen.label,results:hits.length,nodes:expanded.nodes.length,edges:expanded.edges.length,partial:!!expanded.truncated,reason:expanded.nodes.find(n=>n.id===expanded.root)?.partialReason||null};
    }catch(e){return {provider,ok:false,error:String(e)}}
   }));
  });

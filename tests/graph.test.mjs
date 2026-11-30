@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {makeGraph,layout,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
+import {makeGraph,layout,groupedLayout,branchView,previewLayout,workId,topicId,assetId,LIMIT} from "../site/graph.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const g=makeGraph(data);
 test("projection preserves canonical records and stable public endpoint identities",()=>{
@@ -98,4 +98,17 @@ test("foundation and provenance share the canonical graph; no truth propagation"
  assert.ok(g.neighbors(source.node.id).some(v=>v.node.id===id));
  const constraint=g.neighbors(id).find(v=>v.edge.type==="constrains");assert.equal(constraint.node.id,"urrt-archive-06#conjugation-no-go");assert.equal(constraint.edge.status,"proposed");assert.equal(constraint.node.assessment,undefined);
  assert.ok(g.search({type:"work",collection:"foundation"}).some(v=>v.id===workId("foundation-particle-masses")));
+});
+
+test("private proposal overlay resolves missing endpoints and is separate from evidence",()=>{
+ const isolated=makeGraph(data),before=JSON.stringify(data),from=workId("urrt"),to="external:wikidata:Q1";
+ const p={id:"proposal-fixture",from,to,predicate:"Potential support",reason:"Unreviewed research",created:"2026-11-29T00:00:00Z"};
+ isolated.setPrivateRelations([p]);assert.equal([...isolated.edges.values()].filter(e=>e.origin==="private").length,0);
+ isolated.ingest({nodes:[{id:to,type:"external",label:"Fixture",provider:"wikidata",key:"Q1",external:true,collection:"external"}],edges:[]});
+ const e=isolated.neighbors(from,{origin:"private"}).find(x=>x.node.id===to).edge;
+ assert.equal(e.status,"unreviewed proposal");assert.equal(isolated.nodes.get(to).assessment,undefined);
+ isolated.setPrivateRelations([{...p,reason:"Changed"}]);assert.equal(isolated.edges.get(e.id).source,"Changed");
+ isolated.setPrivateRelations([]);assert.equal(isolated.edges.has(e.id),false);assert.equal(JSON.stringify(data),before);
+ const ids=[from,"urrt-archive-02",to],positions=groupedLayout(ids,isolated);
+ assert.equal(positions.size,ids.length);assert.equal(new Set([...positions.values()].map(v=>v.x+","+v.y)).size,ids.length);
 });

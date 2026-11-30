@@ -1,6 +1,7 @@
 // Private notebook schema. Only IDs, view state and citation metadata are persisted.
 import {parseExternal} from "./providers.mjs";
-const LIMIT=100, MAX_CANVASES=20, MAX_CITATIONS=100;
+const LIMIT=100, MAX_CANVASES=20, MAX_CITATIONS=100, MAX_RELATIONS=100;
+export const PRIVATE_PREDICATES=["Related hypothesis","Possible analogy","Potential support","Potential conflict","Proposed dependency","Research question"];
 const string=(v,n)=>typeof v==="string"?v.slice(0,n):"";
 const id=v=>typeof v==="string"&&v.length>0&&v.length<=700&&!/[\x00-\x1f]/.test(v)&&(!v.startsWith("external:")||!!parseExternal(v));
 const ids=(v,n=LIMIT)=>Array.isArray(v)?[...new Set(v.filter(id))].slice(0,n):[];
@@ -19,7 +20,7 @@ export function canvasState(v={}){
  visible:ids(v.visible),expanded:ids(v.expanded),preview:id(v.preview)?v.preview:null,trail:ids(v.trail),positions,
  multi:ids(v.multi),hidden:ids(v.hidden),hiddenEdges:Array.isArray(v.hiddenEdges)?[...new Set(v.hiddenEdges.filter(x=>typeof x==="string"&&x.length<=4000))].slice(0,2000):[],spotlight:v.spotlight===true,query:string(v.query,120),category:string(v.category,80),
  collection:choice(v.collection,["","submission","foundation","external"],""),type:string(v.type,40),
- origin:choice(v.origin,["","explicit","structural","discovered","external"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera};
+ origin:choice(v.origin,["","explicit","structural","discovered","external","private"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera};
 }
 export function missingExternal(canvas,has){
  const c=canvasState(canvas);return [...new Set([c.focus,c.selected,c.preview,...c.visible,...c.expanded,...c.trail,...c.positions.map(p=>p[0])].filter(v=>parseExternal(v)&&!has(v)))].slice(0,LIMIT);
@@ -29,11 +30,21 @@ export function citationRecord(v){
  const url=safeSourceUrl(v.url);if(!url)return null;
  return {id:v.id,title:string(v.title,180),url,credit:string(v.credit,500),license:string(v.license,500),revision:string(v.revision,200),retrieved:date(v.retrieved),locator:string(v.locator,500),context:string(v.context,500)};
 }
+export function privateRelation(v){
+ if(!v||typeof v.id!=="string"||!/^proposal-[a-z0-9-]{1,80}$/.test(v.id)||!id(v.from)||!id(v.to)||v.from===v.to||!PRIVATE_PREDICATES.includes(v.predicate)||!string(v.reason,2000).trim())return null;
+ return {id:v.id,from:v.from,to:v.to,predicate:v.predicate,reason:string(v.reason,2000).trim(),created:date(v.created)};
+}
+export function putRelation(local,v){
+ const relation=privateRelation(v);if(!relation)throw Error("Select two different nodes, a relationship and a reason.");
+ if(local.relations.length>=MAX_RELATIONS&&!local.relations.some(x=>x.id===relation.id))throw Error("Private relationship limit reached.");
+ return normalizeResearch({...local,relations:[relation,...local.relations.filter(x=>x.id!==relation.id)]});
+}
 export function normalizeResearch(v){
  if(!v||typeof v!=="object")v={};
  const canvases=Array.isArray(v.canvases)?v.canvases.slice(0,MAX_CANVASES).filter(c=>c&&typeof c.name==="string"&&c.name.trim()&&c.state&&typeof c.state==="object").map(c=>({name:string(c.name.trim(),80),saved:date(c.saved),state:canvasState(c.state)})):[];
  const citations=Array.isArray(v.citations)?v.citations.slice(0,MAX_CITATIONS).map(citationRecord).filter(Boolean):[];
- return {pins:ids(v.pins),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
+ const relations=Array.isArray(v.relations)?v.relations.slice(0,MAX_RELATIONS).map(privateRelation).filter(Boolean):[];
+ return {relations:[...new Map(relations.map(x=>[x.id,x])).values()],pins:ids(v.pins),notes:string(v.notes,200000),canvases:[...new Map(canvases.map(c=>[c.name,c])).values()],citations:[...new Map(citations.map(c=>[JSON.stringify([c.id,c.revision,c.locator]),c])).values()]};
 }
 export function saveCanvas(local,name,state,now=new Date().toISOString()){
  const title=string(name,80).trim();if(!title)throw Error("Enter a canvas name");
@@ -46,7 +57,7 @@ export function addCitation(local,value){
 }
 export function decodeResearch(text){
  if(typeof text!=="string"||text.length>1000000)throw Error("Research file too large");
- const v=JSON.parse(text);if(!["backyard-research-v1","nexus-research-v2"].includes(v?.format)||!Array.isArray(v.pins)||typeof v.notes!=="string")throw Error("Unrecognized research file");
+ const v=JSON.parse(text);if(!["backyard-research-v1","nexus-research-v2","nexus-research-v3"].includes(v?.format)||!Array.isArray(v.pins)||typeof v.notes!=="string")throw Error("Unrecognized research file");
  return normalizeResearch(v);
 }
 export function citationText(c){return [c.credit,c.title,c.context,c.revision?"Revision/edition: "+c.revision:"",c.locator?"Locator: "+c.locator:"",c.url,c.retrieved?"Retrieved "+c.retrieved:"",c.license].filter(Boolean).join(". ")}

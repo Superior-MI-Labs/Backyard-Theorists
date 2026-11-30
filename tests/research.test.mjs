@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,safeSourceUrl} from "../site/research.mjs";
+import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,safeSourceUrl,putRelation,privateRelation} from "../site/research.mjs";
 test("v1 notebook migrates without losing notes or pins",()=>{
  const v=decodeResearch(JSON.stringify({format:"backyard-research-v1",pins:["work:urrt"],notes:"Existing notes"}));
  assert.deepEqual(v.pins,["work:urrt"]);assert.equal(v.notes,"Existing notes");assert.deepEqual(v.citations,[]);assert.deepEqual(v.canvases,[]);
@@ -21,4 +21,13 @@ test("citation deduplication retains edition and locator distinctions, rejects u
  assert.throws(()=>decodeResearch('{"format":"unexpected","notes":"x","pins":[]}'));
  assert.equal(canvasState({camera:[0,0,-1,10],positions:[["work:x",{x:1e10,y:0}]],visible:["external:wikidata:bad"]}).camera,null);
  assert.deepEqual(canvasState({positions:[["work:x",{x:1e10,y:0}]]}).positions,[]);
+});
+
+test("private relationships migrate, validate, edit and export without promotion",()=>{
+ const proposal={id:"proposal-fixture",from:"work:urrt",to:"external:wikidata:Q1",predicate:"Possible analogy",reason:"My private comparison",created:"2026-11-29T00:00:00Z"};
+ let local=putRelation(normalizeResearch({}),proposal);assert.equal(local.relations.length,1);
+ local=putRelation(local,{...proposal,reason:"Revised reasoning"});assert.equal(local.relations.length,1);assert.equal(local.relations[0].reason,"Revised reasoning");
+ assert.deepEqual(decodeResearch(JSON.stringify({format:"nexus-research-v3",...local})).relations,local.relations);
+ assert.equal(privateRelation({...proposal,to:proposal.from}),null);assert.equal(privateRelation({...proposal,predicate:"Proven fact"}),null);
+ assert.throws(()=>putRelation(local,{...proposal,reason:" "}));
 });
