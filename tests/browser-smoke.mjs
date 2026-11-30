@@ -22,7 +22,7 @@ try{
  assert.equal(await page.locator('[data-node="work:urrt"]').count(),1);
  assert.ok(await page.locator(".graph-node").count()>=7);
  // Middle drag over a node must pan without selecting or navigating.
- const root=page.locator(".graph-wrap svg"),canvas=page.locator("#content");
+ const root=page.locator('.graph-wrap > svg[aria-label="Interactive knowledge graph"]'),canvas=page.locator("#content");
  const v=page.locator('[data-node="urrt-archive-02"]').locator("circle").nth(1);
  const bounds=await v.boundingBox(),beforeCam=await root.getAttribute("viewBox");
  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
