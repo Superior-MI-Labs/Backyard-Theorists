@@ -7,6 +7,11 @@ const MAX_OUTPUT=180000, MAX_TIME=120000;
 const privateModels=new WeakSet();
 const finishTool={type:"function",function:{name:"nexus_finish",description:"Finish with an unreviewed finding citing exact inspected node IDs. Do not invent evidence.",parameters:{type:"object",properties:{finding:{type:"string"},citations:{type:"array",items:{type:"string"}}},required:["finding","citations"],additionalProperties:false}}};
 const proposalTool={type:"function",function:{name:"nexus_propose_relationship",description:"Draft an unreviewed relationship between two inspected public resources; does not save it.",parameters:{type:"object",properties:{from:{type:"string"},to:{type:"string"},predicate:{type:"string",enum:PRIVATE_PREDICATES},reason:{type:"string"},citations:{type:"array",items:{type:"string"}}},required:["from","to","predicate","reason","citations"],additionalProperties:false}}};
+const focusTool={type:"function",function:{name:"nexus_propose_focus",description:"Suggest focusing the Nexus graph on one already inspected public resource. The user must approve; no navigation occurs during investigation.",parameters:{type:"object",properties:{id:{type:"string"},reason:{type:"string"}},required:["id","reason"],additionalProperties:false}}};
+// Revalidate the exact inspected projection, not a model-supplied URL or mutable label.
+export function focusAvailable(graph,draft){
+ try{return draft?.kind==="focus"&&draft.target?.id===draft.id&&JSON.stringify(createCommands(graph).execute("nexus_inspect",{id:draft.id}).node)===JSON.stringify(draft.target)}catch{return false}
+}
 const clip=(v,n)=>typeof v==="string"?v.slice(0,n):"";
 function awaitActive(signal,operation){
  return new Promise((resolve,reject)=>{
@@ -35,14 +40,14 @@ export async function investigate({graph,model,goal,signal,providers=[],mode="re
  if(scope&&!privateModels.has(model))throw Error("Private investigations require the explicit local-only model adapter");
  if(!scope&&privateModels.has(model))throw Error("Private model requires a selected collection");
  const permitted=scope?scope.allows:publicNode;
- const policy=modePolicy(mode),commands=createCommands(graph,{scope}),trace=[],inspected=new Map(),proposals=[],controller=new AbortController();
+ const policy=modePolicy(mode),commands=createCommands(graph,{scope}),trace=[],inspected=new Map(),proposals=[],actions=[],controller=new AbortController();
  const enabled=!scope&&policy.discovery?providers:[];
  const discovery=createDiscoveryCommands(graph,{...discoveryTransport,providers:enabled,signal:controller.signal});
- const tools=[...commandTools().map(t=>scope?{...t,function:{...t.function,description:t.function.description.replaceAll("public","selected private").replace("private overlays excluded","outside collection excluded")}}:t),...discoveryTools(enabled),...(!scope&&policy.proposals?[proposalTool]:[]),finishTool],allowed=new Set(tools.map(t=>t.function.name));
+ const tools=[...commandTools().map(t=>scope?{...t,function:{...t.function,description:t.function.description.replaceAll("public","selected private").replace("private overlays excluded","outside collection excluded")}}:t),...discoveryTools(enabled),...(!scope&&policy.proposals?[proposalTool]:[]),...(!scope&&policy.focus?[focusTool]:[]),finishTool],allowed=new Set(tools.map(t=>t.function.name));
  const stop=()=>controller.abort(),timer=setTimeout(stop,MAX_TIME);
  if(signal?.aborted)stop();else signal?.addEventListener("abort",stop,{once:true});
  let used=0;
- const result=(status,finding="",citations=[])=>({status,finding,citations,trace,proposals:status.startsWith("Complete")?proposals:[],model:model.label,mode,private:!!scope,goal,sources:citations.map(id=>{const n=inspected.get(id);return {id,label:n.label,revision:n.revision||n.retrieved||"",locator:n.source?.locator||n.source?.url||n.url||n.publication?.id||""}})});
+ const result=(status,finding="",citations=[])=>({status,finding,citations,trace,proposals:status.startsWith("Complete")?proposals:[],actions:status.startsWith("Complete")?actions:[],model:model.label,mode,private:!!scope,goal,sources:citations.map(id=>{const n=inspected.get(id);return {id,label:n.label,revision:n.revision||n.retrieved||"",locator:n.source?.locator||n.source?.url||n.url||n.publication?.id||""}})});
  try{
   for(let i=0;i<policy.steps;i++){
    if(controller.signal.aborted)return result("Cancelled or timed out");
@@ -56,7 +61,13 @@ export async function investigate({graph,model,goal,signal,providers=[],mode="re
     return result(citations.length?"Complete — unreviewed":"Complete — no inspected sources",finding,[...new Set(citations)]);
    }
    let output;
-   if(call.name==="nexus_propose_relationship"){
+   if(call.name==="nexus_propose_focus"){
+    const {id,reason}=call.args;
+    if(Object.keys(call.args).sort().join(",")!=="id,reason"||typeof id!=="string"||!inspected.has(id)||typeof reason!=="string"||!reason.trim()||reason.length>600||actions.length>=3||actions.some(a=>a.id===id))throw Error("Focus draft requires a distinct inspected resource and bounded reason");
+    const draft={kind:"focus",id,reason,target:structuredClone(inspected.get(id))};
+    if(!focusAvailable(graph,draft))throw Error("Focus target unavailable or changed");
+    output={...draft,status:"Awaiting user approval"};actions.push(output);
+   }else if(call.name==="nexus_propose_relationship"){
     const {from,to,predicate,reason,citations}=call.args;
     if(Object.keys(call.args).sort().join(",")!=="citations,from,predicate,reason,to"||from===to||!inspected.has(from)||!inspected.has(to)||!PRIVATE_PREDICATES.includes(predicate)||typeof reason!=="string"||!reason.trim()||reason.length>1200||!Array.isArray(citations)||!citations.length||citations.length>6||citations.some(id=>!inspected.has(id)||!publicNode(graph.nodes.get(id)))||proposals.length>=5)throw Error("Proposal requires inspected endpoints, evidence and a bounded reason");
     const evidence=[...new Set(citations)].map(id=>{const n=inspected.get(id);return {id,revision:n.revision||n.retrieved||"",locator:n.source?.locator||n.source?.url||n.url||n.publication?.id||""}});

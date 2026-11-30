@@ -18,6 +18,11 @@ try{
   const data=route.request().postDataJSON();
   if(data.messages.some(m=>m.images)){vision.push(data);return route.fulfill({json:{message:{role:"assistant",content:"Fixture image observation."},done:true},headers:{"access-control-allow-origin":new URL(origin).origin}})}
   requests.push(data);
+  if(data.messages[1]?.content==="Navigator fixture"){
+   const id="urrt-archive-01",n=data.messages.length;
+   const call=n===2?{name:"nexus_inspect",arguments:{id}}:n===4?{name:"nexus_propose_focus",arguments:{id,reason:"Review the original version."}}:{name:"nexus_finish",arguments:{finding:"Navigator fixture finished.",citations:[id]}};
+   return route.fulfill({json:{message:{role:"assistant",tool_calls:[{function:call}]},done:true},headers:{"access-control-allow-origin":new URL(origin).origin}});
+  }
   const step=requests.length,a="foundation-particle-masses-2022#mass-ratio-value",b="urrt-archive-06#conjugation-no-go";
   const call=step===1?{name:"nexus_inspect",arguments:{id:a}}:step===2?{name:"nexus_inspect",arguments:{id:b}}:step===3?{name:"nexus_propose_relationship",arguments:{from:a,to:b,predicate:"Research question",reason:"Fixture draft for human review.",citations:[a,b]}}:{name:"nexus_finish",arguments:{finding:"Fixture finding based on an inspected reference value.",citations:[a,b]}};
   return route.fulfill({json:{message:{role:"assistant",tool_calls:[{function:call}]},done:true},headers:{"access-control-allow-origin":new URL(origin).origin}});
@@ -70,6 +75,16 @@ try{
  assert.ok(hosted[1].messages.some(m=>m.role==="tool"&&m.tool_call_id==="nexus-1"));
  assert.ok(hosted[0].tools.every(t=>!["nexus_discover","nexus_propose_relationship"].includes(t.function.name)));
  assert.ok(!JSON.stringify(hosted).includes("PRIVATE_"));assert.ok(!JSON.stringify(hosted).includes(imageFixture));
+ await page.getByRole("combobox",{name:"Investigation model"}).selectOption("ollama");
+ await page.getByRole("combobox",{name:"Investigation operating mode"}).selectOption("navigator");
+ await page.getByRole("textbox",{name:"Ollama model tag"}).fill("fixture-model");
+ await page.getByRole("textbox",{name:"Investigation question"}).fill("Navigator fixture");
+ page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Start investigation",exact:true}).click();
+ await page.getByText("Navigator fixture finished.",{exact:true}).waitFor();
+ assert.ok(page.url().endsWith("#investigate"));assert.ok(requests.at(-1).tools.some(t=>t.function.name==="nexus_propose_focus"));
+ await page.getByRole("button",{name:"Approve graph focus",exact:true}).click();
+ await page.locator(".graph-node").first().waitFor();
+ assert.ok(!page.url().endsWith("#investigate"));
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();

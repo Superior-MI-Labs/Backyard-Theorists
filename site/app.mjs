@@ -8,7 +8,7 @@ import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel} from "./investigation.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,focusAvailable} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -780,6 +780,14 @@ function renderInvestigation(){
  for(const id of [...new Set(ids)].slice(0,20)){const n=graph.nodes.get(id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(id)))}
  const details=el("details");details.append(el("summary","Structured result"),el("pre",JSON.stringify(e.result,null,2),"text-preview"));card.append(details);s.append(card)}
  const result=investigation.result;
+ if(result?.actions?.length){s.append(heading("Suggested navigation"),note("These suggestions are not executed automatically. Review the reason, then choose whether to focus the graph."));
+  for(const a of result.actions){const card=el("div",null,"card");
+   card.append(el("h3",a.target.label),el("small",a.id),el("p",a.reason),el("small",[a.target.revision,a.target.source?.locator||a.target.source?.url||a.target.url].filter(Boolean).join(" · ")));
+   const focus=button("Approve graph focus",()=>{if(!focusAvailable(graph,a)){focus.disabled=true;card.append(note("Resource changed or is no longer available. Run a new investigation."));return}navigate(a.id)});
+   focus.disabled=!focusAvailable(graph,a);if(focus.disabled)card.append(note("Resource changed or is no longer available."));
+   card.append(focus);s.append(card)
+  }
+ }
  if(result?.proposals?.length){s.append(heading("Relationship drafts"),note("These are model-generated candidates, not verified evidence. Review each reason and its cited resources before accepting."));
   for(const [i,p] of result.proposals.entries()){const card=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
    card.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · "+result.model),el("p",p.reason));
