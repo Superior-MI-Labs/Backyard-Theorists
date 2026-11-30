@@ -9,6 +9,9 @@ export async function localModelRequest(path,{body,signal,fetcher=globalThis.fet
  if(!["/api/chat","/api/embed","/api/tags"].includes(path))throw Error("Unregistered inference endpoint");
  const response=await fetcher("http://127.0.0.1:11434"+path,{method:body===undefined?"GET":"POST",...(body===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),credentials:"omit",redirect:"error",cache:"no-store",signal});
  if(!response.ok)throw Error("Local model HTTP "+response.status);
+ return readModelResponse(response,limit);
+}
+async function readModelResponse(response,limit){
  const reader=response.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
  try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>limit){await reader.cancel();throw Error("Model response exceeds limit")}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{reader.releaseLock()}
  return JSON.parse(text);
@@ -31,9 +34,7 @@ export async function hostedChat(provider,model,messages,tools,{signal,fetcher=g
  if(JSON.stringify(messages).length>30000)throw Error("Hosted context budget reached");
  const response=await fetcher("/api/nexus/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Nexus-Request":"1"},credentials:"omit",redirect:"error",cache:"no-store",signal,body:JSON.stringify({provider,model,messages,tools})});
  if(!response.ok)throw Error("Hosted companion HTTP "+response.status+"; check local server configuration and provider availability");
- const reader=response.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
- try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>65536){await reader.cancel();throw Error("Hosted response exceeds limit")}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{reader.releaseLock()}
- const data=JSON.parse(text);if(!data||typeof data.name!=="string"||!data.args||typeof data.args!=="object"||Array.isArray(data.args))throw Error("Invalid hosted tool call");
+ const data=await readModelResponse(response,65536);if(!data||typeof data.name!=="string"||!data.args||typeof data.args!=="object"||Array.isArray(data.args))throw Error("Invalid hosted tool call");
  return {name:data.name,args:data.args};
 }
 export const VISION_BYTES=4*1024*1024;

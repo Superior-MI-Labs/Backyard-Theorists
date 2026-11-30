@@ -123,6 +123,9 @@ class Gateway(ThreadingHTTPServer):
         self.remaining = MAX_CALLS
         self.lock = threading.Lock()
         self.slot = threading.BoundedSemaphore(1)
+    def handle_error(self, request, client_address):
+        # A cancelled browser request may close before the provider responds.
+        pass
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -155,7 +158,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not candidate.is_relative_to(self.server.directory):
             self.send_error(403)
             return
-        if candidate.is_dir() and not (candidate / "index.html").is_file():
+        if candidate.is_dir() and (not (candidate / "index.html").is_file() or not (candidate / "index.html").resolve().is_relative_to(self.server.directory)):
             self.send_error(404)
             return
         super().do_GET()
