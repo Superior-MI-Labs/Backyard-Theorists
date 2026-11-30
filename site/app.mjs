@@ -58,7 +58,7 @@ function hashFor(){
  return "#nexus";
 }
 function store(replace){const hash=hashFor();lastHash=hash;history[replace?"replaceState":"pushState"]({nexus:true,state:clone(state),step},"",hash)}
-function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);return d}
+function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;for(const k of ["multi","hidden"])d[k]=(Array.isArray(d[k])?d[k]:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.hiddenEdges=(Array.isArray(d.hiddenEdges)?d.hiddenEdges:[]).filter(id=>graph.edges.has(id)).slice(0,2000);d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
  if(["submit","policy","notes","discover"].includes(p)){d.view=p;return d}
@@ -108,7 +108,7 @@ function clickNode(id,ev){
  }
  lastNodeClick={id,time:now,x:ev.clientX,y:ev.clientY};selectNode(id)
 }
-function toggleMulti(id){const multi=state.multi.includes(id)?state.multi.filter(v=>v!==id):[...state.multi,id];change({multi,selected:id,edge:null,preview:null,trail:[],spotlight:false},{replace:true})}
+function toggleMulti(id){const prior=state.multi.length?state.multi:state.selected&&state.selected!==id?[state.selected]:[];const multi=prior.includes(id)?prior.filter(v=>v!==id):[...prior,id];change({multi,selected:id,edge:null,preview:null,trail:[],spotlight:false},{replace:true})}
 function clearPreview(){
  lastNodeClick=null;change({preview:null,trail:[],multi:[],spotlight:false,edge:null,selected:state.focus},{replace:true})
 }
@@ -251,10 +251,14 @@ function renderGraph(){
  let fitted=pointValues.length?[Math.min(...xs)-145,Math.min(...ys)-100,Math.max(500,Math.max(...xs)-Math.min(...xs)+290),Math.max(400,Math.max(...ys)-Math.min(...ys)+200)]:[-250,-200,500,400];
  let cam=Array.isArray(state.camera)&&state.camera.length===4?state.camera.slice():fitted.slice();
  state.camera=cam.slice();store(true);
- const apply=()=>{root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400)};
+ const overview=svg("svg",{class:"minimap",viewBox:fitted.join(" "),role:"img","aria-label":"Graph overview; click to center"});
+ for(const p of positions.values())overview.append(svg("circle",{cx:p.x,cy:p.y,r:12,fill:"#93b2ff",opacity:".65"}));
+ const viewport=svg("rect",{fill:"#66cef9","fill-opacity":".09",stroke:"#66cef9","stroke-width":5});overview.append(viewport);
+ const apply=()=>{root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400);["x","y","width","height"].forEach((k,i)=>viewport.setAttribute(k,cam[i]))};
+ overview.addEventListener("click",e=>{const p=overview.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const v=p.matrixTransform(overview.getScreenCTM().inverse());cam=[v.x-cam[2]/2,v.y-cam[3]/2,cam[2],cam[3]];apply();persist()});
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(null,null,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})));
+ tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(state.selected,state.edge,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -289,9 +293,9 @@ function renderGraph(){
  root.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});
  root.addEventListener("mousedown",e=>{if(e.button===1)e.preventDefault()});
  root.addEventListener("wheel",e=>{e.preventDefault();const p=coord(e);zoom(e.deltaY>0?1.12:.89,(p.x-cam[0])/cam[2],(p.y-cam[1])/cam[3])},{passive:false});
- wrap.append(root);apply();const legend=el("div",null,"legend");
+ wrap.append(root);if(ids.length>1)wrap.append(overview);apply();const legend=el("div",null,"legend");
  for(const v of new Map(ids.map(id=>{const a=appearance(graph.nodes.get(id));return [a.label,a]})).values()){const l=el("span"),dot=el("i",null,"dot");dot.style.color=v.color;l.append(dot,document.createTextNode(v.label));legend.append(l)}
- for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
+ for(const [key,label,cls] of [["explicit","Explicit / reviewed",""],["proposed","Proposed / disputed","dash"],["discovered","Shared discovery key","dotted"],["external","Provider-reported","dash"]]){const l=el("span"),line=el("i",null,"legend-line "+cls);line.style.color="#93a3c6";l.append(line,document.createTextNode(label));legend.append(l)}
  for(const [key,rel] of Object.entries(REL)){if(!es.some(e=>e.type===key))continue;const l=el("span"),line=el("i",null,"legend-line");line.style.color=rel.color;l.append(line,document.createTextNode(rel.label));legend.append(l)}
  content.append(tools,wrap,legend);markSelection();$("status").textContent=ids.length+" visible nodes · "+es.length+" connections · "+graph.nodes.size+" indexed nodes"+(ids.length===LIMIT?" · display limit reached":"")+(state.preview?" · preview: "+view.added.length+" additional nodes":"")+" · middle-drag to pan · click to preview · double-click to expand";
 }
@@ -365,7 +369,7 @@ function renderSubmit(){
 }
 async function renderPolicy(){const s=sheet("Publication policy","Independent work, clear responsibility."),p=el("p","Loading policy…","text-preview");s.append(p);try{const r=await fetch("policy.txt");if(!r.ok)throw Error();p.textContent=await r.text()}catch{p.textContent="Policy unavailable. Contact superior.mi.labs@gmail.com before submitting."}}
 function closeMenu(){if(menu){menu.remove();menu=null}}
-function copyText(s){navigator.clipboard?.writeText(s).then(()=>{$("status").textContent="Copied link"},()=>{$("status").textContent="Clipboard unavailable"})}
+function copyText(s){if(!navigator.clipboard){$("status").textContent="Clipboard unavailable";return}navigator.clipboard.writeText(s).then(()=>{$("status").textContent="Copied link"},()=>{$("status").textContent="Clipboard unavailable"})}
 function openMenu(id,edgeId,x,y){
  closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
  const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
@@ -377,7 +381,7 @@ function openMenu(id,edgeId,x,y){
  document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
  m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
 }
-function openDiscovery(query=""){if(query)discovery.query=query.slice(0,120);discovery.recover=null;change({view:"discover"})}
+function openDiscovery(query=""){if(query&&query.slice(0,120)!==discovery.query){discovery.query=query.slice(0,120);discovery.results=[];discovery.epoch++;discovery.busy=false}discovery.recover=null;change({view:"discover"})}
 async function runDiscovery(){
  const q=discovery.query.trim();if(!q||!discovery.providers.length)return;
  const epoch=++discovery.epoch;discovery.busy=true;discovery.results=[];renderDiscovery();
@@ -387,10 +391,10 @@ async function runDiscovery(){
 function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
 async function retrieve(id){
  if(externalBusy.has(id))return;externalBusy.add(id);$("status").textContent="Retrieving provider relationships…";
- const originalView=state.view,originalSelection=state.selected;
- try{const b=await expandProvider(id);graph.ingest(b);
+ const original=state;
+ try{const b=await expandProvider(id);graph.ingest(b);externalBusy.delete(id);
   // A late response may update the session cache, never hijack a different exploration.
-  if(state.view===originalView&&state.selected===originalSelection){const n=graph.nodes.get(id);if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();$("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");}
+  if(state===original){const n=graph.nodes.get(id);if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();$("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");}
  }catch(e){$("status").textContent="External retrieval failed: "+e.message}finally{externalBusy.delete(id)}
 }
 function renderDiscovery(){
@@ -403,7 +407,7 @@ function renderDiscovery(){
  for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
 }
 function render(){
- renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
+ closeMenu();renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
  if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
 }
 function setup(){
@@ -417,7 +421,7 @@ function setup(){
  $("search").oninput=e=>{lastNodeClick=null;state.query=e.target.value;state.preview=null;state.trail=[];state.spotlight=false;store(true);renderResults();if(state.view==="graph")renderGraph();else if(state.view==="list")renderList()};
  window.addEventListener("popstate",e=>{lastNodeClick=null;if(e.state?.nexus){state=restore(e.state.state);step=e.state.step||0;maxStep=Math.max(step,maxStep);lastHash=location.hash;render()}else{state=fromHash();step=0;maxStep=0;store(true);render()}});
  window.addEventListener("hashchange",()=>{if(location.hash===lastHash)return;state=fromHash();step=0;maxStep=0;store(true);render()});
- if(history.state?.nexus){state=restore(history.state.state);step=history.state.step||0;maxStep=step}else state=fromHash();
+ if(history.state?.nexus){const old=history.state.state;const missing=[old?.tab,old?.focus,old?.selected].find(id=>parseExternal(id)&&!graph.nodes.has(id));if(missing){state=initial();state.view="discover";discovery.recover=missing}else state=restore(old);step=history.state.step||0;maxStep=step}else state=fromHash();
  store(true);render()
 }
 fetch("catalog.json").then(r=>{if(!r.ok)throw Error("Catalog request failed");return r.json()}).then(d=>{data=d;graph=makeGraph(data);setup()}).catch(e=>{console.error(e);$("content").replaceChildren(note("Knowledge catalog unavailable. Reload to try again."),anchor("Submit an idea by email","mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"));$("submit").onclick=()=>location.href="mailto:superior.mi.labs@gmail.com?subject=%5BBackyard%20Theorists%5D%20Submission"});

@@ -12,7 +12,8 @@ const wiki=(base,params)=>base+"?"+new URLSearchParams({format:"json",formatvers
 const wd="https://www.wikidata.org/w/api.php";
 const wp="https://en.wikipedia.org/w/api.php";
 const dnd="https://www.dnd5eapi.co/api/2014/";
-const dndTypes=["spells","monsters","equipment"];
+const dndSearchTypes=["spells","monsters","equipment"];
+const dndTypes=[...dndSearchTypes,"classes","magic-schools","damage-types","conditions","equipment-categories","races","skills","ability-scores","proficiencies","features","subclasses","traits","languages","alignments","weapon-properties","magic-items"];
 export const PROVIDERS={
  wikidata:{label:"Wikidata",license:"CC0 structured data",scope:"General knowledge · entity statements",home:"https://www.wikidata.org/",wiki:true},
  wikipedia:{label:"Wikipedia (English)",license:"CC BY-SA 4.0; see article history and terms",scope:"Articles and linked topics",home:"https://en.wikipedia.org/",wiki:true},
@@ -64,7 +65,7 @@ export async function searchProvider(provider,query){
   const d=await wpCall({action:"query",generator:"search",gsrsearch:q,gsrnamespace:0,gsrlimit:MAX_RESULTS,prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,exlimit:MAX_RESULTS,ppprop:"wikibase_item"});return (d.query?.pages||[]).filter(p=>pageid(p.pageid)).sort((a,b)=>(a.index||0)-(b.index||0)).slice(0,MAX_RESULTS).map(wpNode)
  }
  if(provider==="dnd5e"){
-  const batches=await Promise.all(dndTypes.map(async kind=>({kind,data:await request(dnd+kind+"?"+new URLSearchParams({name:q}))})));
+  const batches=await Promise.all(dndSearchTypes.map(async kind=>({kind,data:await request(dnd+kind+"?"+new URLSearchParams({name:q}))})));
   return batches.flatMap(({kind,data})=>(data.results||[]).filter(x=>slug(x.index)).slice(0,4).map(x=>dndNode(kind,x))).slice(0,MAX_RESULTS)
  }
  throw Error("Unknown provider")
@@ -91,7 +92,7 @@ export async function expandProvider(id){
   root.properties=statements.map(s=>({...s,property:lookup[s.property]?.labels?.en?.value||s.property,value:lookup[s.value]?.labels?.en?.value||s.value}));
   root.description=text(e.descriptions?.en?.value);const nodes=[root],edges=[];
   for(const {prop,other,summary} of relations){const n=wdNode(lookup[other],other);nodes.push(n);edges.push(link(id,n.id,lookup[prop]?.labels?.en?.value||prop,root.url,{providerProperty:prop,rank:summary.rank,qualifiers:summary.qualifiers,references:summary.references,statementId:summary.statementId,revision:root.revision}))}
-  return {nodes,edges,truncated:statements.length>=60||relations.length>=MAX_NEIGHBORS}
+  return {root:id,nodes,edges,truncated:statements.length>=60||relations.length>=MAX_NEIGHBORS}
  }
  if(provider==="wikipedia"){
   const d=await wpCall({action:"query",pageids:key,prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,ppprop:"wikibase_item"});
@@ -100,19 +101,19 @@ export async function expandProvider(id){
   if(root.qid){const n=wdNode({label:root.label},root.qid);nodes.push(n);edges.push(link(id,n.id,"Wikidata item",root.url,{revision:root.revision}))}
   const links=await wpCall({action:"query",pageids:key,generator:"links",gplnamespace:0,gpllimit:MAX_NEIGHBORS,prop:"info"});
   for(const v of (links.query?.pages||[]).filter(v=>pageid(v.pageid)).slice(0,MAX_NEIGHBORS)){const n=wpNode(v);if(n.id===id)continue;nodes.push(n);edges.push(link(id,n.id,"Article links to",root.url,{revision:root.revision}))}
-  return {nodes,edges,truncated:!!links.continue}
+  return {root:id,nodes,edges,truncated:!!links.continue}
  }
  if(provider==="dnd5e"){
-  const [kind]=key.split("/"),v=await request(dnd+key),root=dndNode(kind,v),nodes=[root],edges=[];
+  const [kind,expected]=key.split("/"),v=await request(dnd+key);if(v.index!==expected)throw Error("Unexpected provider identity");const root=dndNode(kind,v),nodes=[root],edges=[];
   const properties=[];for(const k of ["level","range","casting_time","duration","concentration","ritual","size","type","alignment","hit_points","challenge_rating","xp","weight","cost","damage","armor_class"]){if(v[k]!=null)properties.push({property:k.replaceAll("_"," "),value:text(typeof v[k]==="object"?JSON.stringify(v[k]):String(v[k]),300)})}
   root.properties=properties;root.description=text(Array.isArray(v.desc)?v.desc.join("\n"):v.desc,450);
   // Only actual API references within registered 2014 collections become edges.
   for(const [field,value] of Object.entries(v)){
    const list=Array.isArray(value)?value:[value];
-   for(const x of list){if(edges.length>=MAX_NEIGHBORS)break;const m=/^\/api\/(?:2014\/)?(spells|monsters|equipment)\/([a-z0-9-]+)$/.exec(x?.url||"");if(!m||!slug(m[2]))continue;
+   for(const x of list){if(edges.length>=MAX_NEIGHBORS)break;const m=/^\/api\/(?:2014\/)?([a-z-]+)\/([a-z0-9-]+)$/.exec(x?.url||"");if(!m||!dndTypes.includes(m[1])||!slug(m[2]))continue;
     const n=dndNode(m[1],{index:m[2],name:x.name});if(n.id===id)continue;nodes.push(n);edges.push(link(id,n.id,field.replaceAll("_"," "),root.url,{revision:root.revision}))}
   }
-  return {nodes,edges,truncated:edges.length>=MAX_NEIGHBORS}
+  return {root:id,nodes,edges,truncated:edges.length>=MAX_NEIGHBORS}
  }
  throw Error("Unsupported provider")
 }

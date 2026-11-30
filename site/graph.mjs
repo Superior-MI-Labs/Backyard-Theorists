@@ -82,7 +82,9 @@ export function makeGraph(data){
   if([...nodes.values()].filter(n=>n.external).length+newCount>500)throw Error("Session external-node limit reached. Reload to start a new discovery session.");
   const links=batch.edges||[];
   for(const e of links)if(e.type!=="external-link"||e.origin!=="external"||!parseExternal(e.from)||!parseExternal(e.to)||!e.source||!e.predicate||![e.from,e.to].every(id=>nodes.has(id)||incoming.has(id)))throw Error("Invalid external relationship");
-  if([...edges.values()].filter(e=>e.origin==="external").length+links.length>2000)throw Error("Session relationship limit reached.");
+  const replaced=batch.root&&incoming.has(batch.root)?[...edges.values()].filter(e=>e.origin==="external"&&e.from===batch.root):[];
+  if([...edges.values()].filter(e=>e.origin==="external").length-replaced.length+links.length>2000)throw Error("Session relationship limit reached.");
+  for(const e of replaced){edges.delete(e.id);for(const id of new Set([e.from,e.to]))adj.set(id,adj.get(id).filter(v=>v.id!==e.id))}
   // A lightweight neighbor stub must not overwrite previously fetched details.
   for(const n of incoming.values()){const old=nodes.get(n.id);if(!old)node(n);else if(n.properties||!old.properties)Object.assign(old,n,{description:n.description||old.description,revision:n.revision||old.revision});reindex(nodes.get(n.id))}
   for(const e of links){const {from,to,type,...details}=e;edge(from,to,type,details)}

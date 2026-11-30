@@ -101,6 +101,30 @@ try{
  assert.ok((await page.locator("#content").innerText()).includes("superior.mi.labs@gmail.com"));
  assert.ok((await page.getByRole("link",{name:"Open email draft ↗"}).getAttribute("href")).startsWith("mailto:"));
  await page.goto(origin+"#nexus");await page.locator(".graph-node").first().waitFor();
+ // Browser integration uses deterministic remote API fixtures, not a live-service dependency.
+ await page.route("https://www.wikidata.org/w/api.php?**",async route=>{
+  const u=new URL(route.request().url()),a=u.searchParams.get("action"),ids=u.searchParams.get("ids");
+  const payload=a==="wbsearchentities"?{search:[{id:"Q123",label:"Fixture external entity",description:"Fixture only"}]}:ids==="Q123"?{entities:{Q123:{id:"Q123",lastrevid:321,labels:{en:{value:"Fixture external entity"}},claims:{P31:[{id:"Q123$test",rank:"normal",mainsnak:{datavalue:{value:{id:"Q124"}}}}]}}}}:{entities:{Q124:{labels:{en:{value:"Fixture neighbor"}}},P31:{labels:{en:{value:"instance of"}}}}};
+  await route.fulfill({json:payload,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}})
+ });
+ await page.getByRole("button",{name:"Discover external knowledge",exact:true}).click();
+ await page.getByLabel("Wikipedia (English)",{exact:true}).uncheck();
+ await page.getByLabel("D&D 5e SRD (2014)",{exact:true}).uncheck();
+ await page.getByRole("searchbox",{name:"External search"}).fill("fixture");
+ await page.getByRole("button",{name:"Search selected providers"}).click();
+ await page.getByRole("button",{name:"Add to canvas",exact:true}).click();
+ const ex=page.locator('[data-node="external:wikidata:Q123"]');
+ await ex.waitFor();assert.ok((await page.locator("#details").innerText()).includes("CC0"));
+ const pos=await ex.getAttribute("transform");
+ await page.getByRole("button",{name:"Retrieve relationships",exact:true}).click();
+ await page.locator('[data-node="external:wikidata:Q124"]').waitFor();assert.equal(await ex.getAttribute("transform"),pos);
+ await page.getByRole("button",{name:"Fit",exact:true}).click();
+ await ex.locator("circle").nth(1).click({button:"right"});
+ await page.getByRole("menuitem",{name:"Pin node",exact:true}).click();
+ await ex.locator("circle").nth(1).click({button:"right"});
+ await page.getByRole("menuitem",{name:"Hide from canvas",exact:true}).click();
+ assert.equal(await ex.count(),0);await page.getByRole("button",{name:"Restore hidden",exact:true}).click();await ex.waitFor();
+ await page.getByRole("button",{name:"Home",exact:true}).click();
  await page.screenshot({path:"nexus-desktop.png"});
  await page.setViewportSize({width:390,height:844});await page.reload();await page.locator(".graph-node").first().waitFor();
  await page.getByRole("button",{name:"Toggle inspector",exact:true}).click();
