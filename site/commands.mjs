@@ -1,5 +1,6 @@
 // Public read-only command boundary. Never return graph objects or private workspace state.
 import {isLocalId} from "./resources.mjs";
+import {resourceCapabilities} from "./capabilities.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider} from "./providers.mjs";
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
@@ -16,7 +17,7 @@ export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"fu
 const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||(n.type==="source"?n.source?.edition:"")||""),160)});
 function inspect(n){
  const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
- return {...summary(n),description:clip(n.description,1400),source,...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
+ return {...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source,...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
 }
 const edgeView=e=>({from:e.from,to:e.to,type:e.type,origin:e.origin,predicate:clip(e.predicate,180),source:clip(e.source),status:clip(e.status),attribution:clip(e.attribution)});
 // Capture exact node objects, not a mutable collection wildcard. Revocation/removal invalidates access.
@@ -27,7 +28,7 @@ export function privateScope(graph,collection){
 }
 export function createCommands(graph,{scope=null}={}){
  const permits=scope?scope.allows:publicNode,edgeAllowed=scope?e=>e.origin==="local"&&["local-contains","local-shared"].includes(e.type):publicEdge;
- const project=n=>scope?{...summary(n),description:clip(n.description,1400),source:{locator:clip(n.source||n.description,1000)},retrieved:clip(n.retrieved),...(n.type==="local-section"?{text:clip(n.text,4096)}:{})}:inspect(n);
+ const project=n=>scope?{...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source:{locator:clip(n.source||n.description,1000)},retrieved:clip(n.retrieved),...(n.type==="local-section"?{text:clip(n.text,4096)}:{})}:inspect(n);
  function node(id){const n=graph.nodes.get(id);if(!permits(n))throw Error("Resource unavailable in "+(scope?"selected private":"public")+" investigation scope");return n}
  function connections(id){node(id);const all=graph.neighbors(id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge));return {items:all.slice(0,20).map(v=>({node:summary(v.node),edge:edgeView(v.edge)})),partial:all.length>20}}
  function execute(name,args){
@@ -35,7 +36,7 @@ export function createCommands(graph,{scope=null}={}){
   const required=schemas[name].required;
   if(Object.keys(args).length!==required.length||required.some(k=>!Object.hasOwn(args,k)||typeof args[k]!=="string"||!args[k].trim()||args[k].length>(k==="query"?120:700)))throw Error("Invalid command arguments");
   if(name==="nexus_search"){const all=graph.search({query:args.query,historical:true}).filter(permits);return {items:all.slice(0,16).map(summary),partial:all.length>16}}
-  if(name==="nexus_inspect"){const n=node(args.id);return {node:project(n),citations:graph.neighbors(n.id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge)&&v.edge.type==="citation").slice(0,20).map(v=>({node:inspect(v.node),edge:edgeView(v.edge)}))}}
+  if(name==="nexus_inspect"){const n=node(args.id);return {node:project(n),citations:graph.neighbors(n.id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge)&&v.edge.type==="citation").slice(0,20).map(v=>({node:project(v.node),edge:edgeView(v.edge)}))}}
   if(name==="nexus_connections")return connections(args.id);
   if(name==="nexus_compare"){const left=node(args.left),right=node(args.right);return {left:project(left),right:project(right),relationships:graph.induced([left.id,right.id]).filter(edgeAllowed).slice(0,12).map(edgeView)}}
  }

@@ -23,7 +23,7 @@ test("MCP stdio exposes only shared public read commands", {timeout:30000}, asyn
   const list=await call("tools/list");
   assert.deepEqual(list.result.tools.map(v=>v.name).sort(),["nexus_compare","nexus_connections","nexus_inspect","nexus_search"]);
   const inspect=await call("tools/call",{name:"nexus_inspect",arguments:{id:"foundation-particle-masses-2022#mass-ratio-value"}});
-  assert.equal(JSON.parse(inspect.result.content[0].text).node.assessment.assessment,"reference-value");
+  const node=JSON.parse(inspect.result.content[0].text).node;assert.equal(node.assessment.assessment,"reference-value");assert.ok(node.capabilities.includes("inspect"));
   const forbidden=await call("tools/call",{name:"nexus_inspect",arguments:{id:"local:12345678-1234-4234-8234-123456789abc:1"}});
   assert.ok(forbidden.result?.isError||forbidden.error);
   const extra=await call("tools/call",{name:"nexus_search",arguments:{query:"coherence",includePrivate:true}});

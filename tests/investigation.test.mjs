@@ -124,3 +124,16 @@ test("navigator proposes reviewed focus without executing or persisting it",asyn
  const label=target.label;target.label="Changed";assert.equal(focusAvailable(g,r.actions[0]),false);target.label=label;
  assert.equal(focusAvailable(g,{...r.actions[0],id:b.root}),false);
 });
+
+test("selected public context reuses existing inspection and rejects private IDs",async()=>{
+ const {g,b}=fixture(),id="urrt-archive-01";
+ const r=await investigate({graph:g,model:deterministicModel(),goal:"What is this?",contextId:id});
+ assert.match(r.status,/Complete/);assert.equal(r.trace[0].name,"nexus_inspect");assert.equal(r.trace[0].args.id,id);assert.ok(r.citations.includes(id));
+ assert.ok(r.trace[0].result.node.capabilities.includes("investigate"));
+ assert.ok(r.trace[0].result.node.capabilities.includes("focus"));
+ const privateCommands=createCommands(g,{scope:privateScope(g,b.collection)});
+ assert.ok(!privateCommands.execute("nexus_inspect",{id:b.root}).node.capabilities.includes("investigate"));
+ for(const contextId of [b.root,"missing",{},id+"\n"])await assert.rejects(investigate({graph:g,model:deterministicModel(),goal:"Question",contextId}),/unavailable/);
+ let received;await investigate({graph:g,goal:"What is this?",contextId:id,model:{label:"Fixture",next:async v=>{received=v.contextId;return {name:"nexus_finish",args:{finding:"No inspected sources.",citations:[]}}}}});
+ assert.equal(received,id);
+});
