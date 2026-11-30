@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {searchProvider,expandProvider,parseExternal,externalId,providerSource,PROVIDERS} from "../site/providers.mjs";
-import {makeGraph} from "../site/graph.mjs";
+import {searchProvider,expandProvider,parseExternal,externalId,providerSource,PROVIDERS,resolvePublicUrl} from "../site/providers.mjs";
+import {makeGraph,drillMembers} from "../site/graph.mjs";
+import {can} from "../site/capabilities.mjs";
 const response=x=>new Response(JSON.stringify(x),{headers:{"content-type":"application/json"}});
 const seen=[];
 globalThis.fetch=async (url,options)=>{
@@ -52,9 +53,21 @@ globalThis.fetch=async (url,options)=>{
   if(u.pathname==="/authors/OL101A/works.json")return response({size:1,entries:[v]});
   return response(v);
  }
+ if(u.hostname==="api.github.com"){
+  const repo={full_name:"Fixture/Repository",id:123,private:false,description:"Public fixture",default_branch:"main",license:{spdx_id:"MIT"}};
+  const rev="a".repeat(40);
+  if(u.pathname==="/search/repositories")return response({items:[repo]});
+  if(u.pathname.toLowerCase()==="/repos/fixture/repository")return response(repo);
+  if(u.pathname.endsWith("/branches/main"))return response({commit:{sha:rev}});
+  if(u.pathname.endsWith("/contents"))return response([{type:"dir",path:"docs",name:"docs",sha:"b".repeat(40)},{type:"file",path:"README.md",name:"README.md",size:30,sha:"c".repeat(40)}]);
+  if(u.pathname.endsWith("/contents/docs"))return response([{type:"file",path:"docs/notes.md",name:"notes.md",size:15,sha:"d".repeat(40)}]);
+  if(u.pathname.endsWith("/contents/docs/notes.md"))return response({type:"file",path:"docs/notes.md",size:15,sha:"d".repeat(40),encoding:"base64",content:btoa("Inert <script>")});
+  throw Error("Unexpected GitHub endpoint");
+ }
  if(u.hostname==="en.wikipedia.org"){
   const p={pageid:123,title:"Fixture article",extract:"An excerpt <script>inert</script>",lastrevid:456,pageprops:{wikibase_item:"Q1"}};
   if(u.searchParams.get("generator")==="links")return response({query:{pages:[{pageid:124,title:"Linked article",lastrevid:457}]},continue:{gplcontinue:"x"}});
+  if(u.searchParams.get("prop")==="extlinks")return response({query:{pages:[{pageid:123,extlinks:[{url:"https://github.com/Fixture/Repository"},{url:"https://example.org/public?token=secret"},{url:"http://example.org/"}]}]}});
   return response({query:{pages:[p]}});
  }
  if(u.hostname==="www.dnd5eapi.co"){
@@ -105,7 +118,7 @@ test("configuration-driven wiki variants and research and TV adapters preserve s
  assert.ok(batches[2].edges.some(e=>e.to==="external:crossref:10.1234/other"&&e.predicate.includes("Cites")));assert.equal(batches[2].truncated,true);
  assert.ok(batches[3].edges.some(e=>e.to==="external:tvmaze:season/2"));assert.ok((await expandProvider("external:tvmaze:season/2")).edges.some(e=>e.to===t.id));
  const graph=makeGraph({records:{},current:[],sources:{}});for(const batch of batches)graph.ingest(batch);
- assert.ok(graph.path(b.id,v.id));assert.equal(graph.nodes.get(c.id).assessment,undefined);assert.equal(Object.keys(PROVIDERS).length,10);
+ assert.ok(graph.path(b.id,v.id));assert.equal(graph.nodes.get(c.id).assessment,undefined);assert.equal(Object.values(PROVIDERS).filter(p=>p.searchable!==false).length,11);
  assert.equal(parseExternal("external:crossref:10.1234/../x"),null);assert.equal(parseExternal("external:tvmaze:show/../x"),null);assert.equal(parseExternal("external:wikibooks:1e2"),null);
  assert.ok(seen.filter(x=>x.u.hostname==="en.wikibooks.org").every(x=>!String(x.u.searchParams.get("prop")).includes("extracts")));
 });
@@ -127,4 +140,28 @@ test("Europe PMC uses exact recent search metadata if detail is unavailable",asy
  const [n]=await searchProvider("europepmc","preprint fixture");
  const b=await expandProvider(n.id);assert.equal(b.root,n.id);assert.equal(b.nodes[0].label,"Fixture preprint");assert.ok(b.nodes[0].partialReason.includes("search metadata"));assert.equal(b.truncated,true);
  await assert.rejects(expandProvider("external:europepmc:PPR/PPR999"),/Article unavailable/);
+});
+
+test("public URL resolution, versioned repository paths and outbound links are bounded and inert",async()=>{
+ const before=seen.length;
+ const generic=await resolvePublicUrl("https://example.org/public");
+ assert.equal(generic.provider,"web-link");assert.equal(seen.length,before);assert.equal(can(generic,"retrieve"),false);assert.equal(can(generic,"open-source"),true);
+ assert.equal((await expandProvider(generic.id)).nodes[0].id,generic.id);assert.equal(seen.length,before);
+ for(const value of ["javascript:alert(1)","https://user:pass@example.org/","https://example.org/?token=secret","https://127.0.0.1/","https://machine.local/","https://example.org/#private"])await assert.rejects(resolvePublicUrl(value));
+ const [repo]=await searchProvider("github","fixture"),direct=await resolvePublicUrl("https://github.com/Fixture/Repository");
+ assert.equal(repo.id,direct.id);assert.equal(can(repo,"retrieve"),true);
+ const tree=await expandProvider(repo.id);assert.equal(tree.nodes[0].revision,"a".repeat(40));
+ assert.ok(providerSource(tree.nodes[0]).endsWith("/tree/"+"a".repeat(40)));
+ const dir=tree.nodes.find(n=>n.resourceKind==="directory"),b=await expandProvider(dir.id),file=b.nodes.find(n=>n.resourceKind==="file"),preview=await expandProvider(file.id);
+ assert.equal(preview.nodes[0].previewText,"Inert <script>");assert.ok(providerSource(file).includes("/blob/"+"a".repeat(40)+"/docs/notes.md"));
+ assert.ok(seen.filter(x=>x.u.hostname==="api.github.com"&&x.u.pathname.includes("/contents")).every(x=>x.u.searchParams.get("ref")==="a".repeat(40)));
+ assert.equal(parseExternal("external:github:dir/fixture/repository/"+"a".repeat(40)+"/%2E%2E"),null);
+ assert.equal(parseExternal("external:github:file/fixture/repository/"+"a".repeat(40)+"/a%2Fb"),null);
+ const wiki=await resolvePublicUrl("https://en.wikipedia.org/wiki/Fixture"),w=await expandProvider(wiki.id);
+ const outbound=w.nodes.filter(n=>n.provider==="web-link");assert.equal(outbound.length,1);assert.equal(outbound[0].url,"https://github.com/Fixture/Repository");
+ const g=makeGraph({records:{},current:[],sources:{}});g.ingest(tree);g.ingest(b);g.ingest(preview);g.ingest(w);
+ const scope={root:dir.id,group:JSON.stringify(["external","external-link","Repository contains"]),direction:"outgoing"};
+ assert.deepEqual(drillMembers(g,scope),[dir.id,file.id]);
+ assert.equal(g.nodes.get(file.id).assessment,undefined);assert.equal(can({local:true,type:"local-file"},"discover"),false);
+ assert.ok(seen.every(x=>x.u.hostname!=="example.org"));
 });

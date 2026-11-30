@@ -48,7 +48,7 @@ export const PROVIDERS={
  gbif:{label:"GBIF Taxonomy",license:"Checklist-specific rights; see original dataset and GBIF citation guidelines",scope:"Biology · taxonomic name usages",home:"https://www.gbif.org/",endpoint:gbif,adapter:"gbif",valid:numericKey,source:key=>"https://www.gbif.org/species/"+key},
  europepmc:{label:"Europe PMC",license:"Bibliographic metadata only; linked article rights vary",scope:"Life sciences · literature and citations",home:"https://europepmc.org/",endpoint:epmc,adapter:"europepmc",valid:epmcKey,source:key=>"https://europepmc.org/article/"+key},
  openlibrary:{label:"Open Library",license:"Bibliographic metadata; linked works and covers have separate rights",scope:"Books · authors and literary works",home:openlibrary+"/",endpoint:openlibrary,adapter:"openlibrary",valid:olKey,source:key=>openlibrary+"/"+key},
- github:{label:"GitHub public repositories",license:"Repository-specific license; metadata and bounded source excerpts",scope:"Software · public repositories and versioned files",home:"https://github.com/",endpoint:github,adapter:"github",valid:repoKey,source:githubSource},
+ github:{label:"GitHub public repositories",license:"Repository-specific license; metadata and bounded source excerpts",scope:"Software · public repositories and versioned files",home:"https://github.com/",endpoint:github,adapter:"github",valid:repoKey,source:githubSource,revisionSource:(rev,key)=>key.startsWith("repo/")&&sha(rev)?githubSource(key)+"/tree/"+rev:githubSource(key)},
  "web-link":{label:"Public web reference",license:"Linked site rights apply; no page content retrieved",scope:"Public HTTPS locator · link only",home:"https://www.wikimedia.org/",endpoint:wd,adapter:"link",searchable:false,valid:webKey,source:key=>decodeURIComponent(key)},
  tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows and seasons",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>"https://api.tvmaze.com/"+(key.startsWith("show/")?"shows/":"seasons/")+key.split("/")[1]}
 };
@@ -88,7 +88,7 @@ async function request(url,wm=false){
 const wdCall=p=>request(wiki(wd,p),true);
 const wikiCall=(provider,p)=>request(wiki(PROVIDERS[provider].endpoint,p),true);
 const wikiArticleProps=provider=>provider==="wikipedia"?{prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,ppprop:"wikibase_item"}:{prop:"info|pageprops",ppprop:"wikibase_item"};
-export const providerSource=(n)=>PROVIDERS[n.provider]?.revisionSource&&n.revision?PROVIDERS[n.provider].revisionSource(n.revision):PROVIDERS[n.provider]?.source(n.key);
+export const providerSource=(n)=>PROVIDERS[n.provider]?.revisionSource&&n.revision?PROVIDERS[n.provider].revisionSource(n.revision,n.key):PROVIDERS[n.provider]?.source(n.key);
 function item(provider,key,label,description="",extra={}){
  const id=externalId(provider,key);if(!parseExternal(id))throw Error("Invalid external identity");
  const p=PROVIDERS[provider],url=p.source(key);
@@ -112,7 +112,7 @@ export async function resolvePublicUrl(value){
  if(u.protocol!=="https:"||u.username||u.password||u.port)throw Error("Only public HTTPS URLs without credentials are supported");
  if(u.hostname==="github.com"&&!u.search&&!u.hash){
   const parts=u.pathname.split("/").filter(Boolean);
-  if(parts.length===2&&parts.every(repoPart)){const key="repo/"+parts.join("/").toLowerCase();const v=await request(github+"/repos/"+parts.map(encodeURIComponent).join("/"));if(v.private||!repoKey("repo/"+String(v.full_name||"").toLowerCase()))throw Error("Public repository unavailable");return githubNode(v)}
+  if(parts.length===2&&parts.every(repoPart)){const v=await request(github+"/repos/"+parts.map(encodeURIComponent).join("/"));if(v.private||String(v.full_name||"").toLowerCase()!==parts.join("/").toLowerCase())throw Error("Public repository identity unavailable");return githubNode(v)}
  }
  for(const [provider,p] of Object.entries(PROVIDERS)){
   if(p.adapter!=="mediawiki"||u.origin!==new URL(p.endpoint).origin)continue;
@@ -122,8 +122,9 @@ export async function resolvePublicUrl(value){
   const v=await wikiCall(provider,{action:"query",...(curid?{pageids:curid}:{titles:title,redirects:1}),...wikiArticleProps(provider)});
   const page=v.query?.pages?.[0];if(!page||!pageid(page.pageid)||page.missing)throw Error("Article unavailable");return wikiNode(provider,page)
  }
+ if(u.hostname==="www.wikidata.org"&&!u.search&&!u.hash&&/^\/wiki\/Q[1-9]\d*$/.test(u.pathname)){const k=u.pathname.split("/").at(-1),v=await wdCall({action:"wbgetentities",ids:k,props:"labels|descriptions|info",languages:"en"});if(!v.entities?.[k]||v.entities[k].missing!==undefined)throw Error("Wikidata entity unavailable");return wdNode(v.entities[k],k)}
  if(u.hostname==="doi.org"&&!u.search&&!u.hash){const k=decodeURIComponent(u.pathname.slice(1)).toLowerCase();if(doi(k)){const v=await request(crossref+"/"+k.split("/").map(encodeURIComponent).join("/"));if(String(v.message?.DOI||"").toLowerCase()!==k)throw Error("DOI unavailable");return crossrefNode(v.message)}}
- const url=webUrl(raw);if(!url)throw Error("Unsupported public URL. Generic links must not contain credentials, query parameters, fragments or local addresses.");
+ const url=webUrl(raw);if(!url||!webKey(encodeURIComponent(url)))throw Error("Unsupported public URL. Generic links must not contain credentials, query parameters, fragments or local addresses.");
  return webNode(url)
 }
 const wikiNode=(provider,p)=>item(provider,String(p.pageid),p.title,p.extract||"",{revision:p.lastrevid||null,qid:qid(p.pageprops?.wikibase_item)?p.pageprops.wikibase_item:null});
@@ -328,9 +329,9 @@ export async function expandProvider(id){
    return {root:id,nodes,edges,truncated:!root.previewText||data.size>12000}
   }
   if(!Array.isArray(data))throw Error("Directory unavailable");
-  for(const entry of data.slice(0,MAX_NEIGHBORS)){const n=githubChild(owner,repo,commit,entry);if(!n)continue;nodes.push(n);edges.push(link(id,n.id,"Repository contains",githubSource(key),{revision:commit}))}
+  for(const entry of data.slice(0,MAX_NEIGHBORS)){const prefix=path.length?path.map(decodeURIComponent).join("/")+"/":"";if(typeof entry.path!=="string"||!entry.path.startsWith(prefix)||entry.path.slice(prefix.length).includes("/"))continue;const n=githubChild(owner,repo,commit,entry);if(!n)continue;nodes.push(n);edges.push(link(id,n.id,"Repository contains",githubSource(key),{revision:commit}))}
   return {root:id,nodes,edges,truncated:data.length>MAX_NEIGHBORS}
  }
- if(provider==="web-link")throw Error("Link-only resource. Open the source in your browser.");
+ if(provider==="web-link")return {nodes:[webNode(decodeURIComponent(key))],edges:[],truncated:false};
  throw Error("Unsupported provider")
 }
