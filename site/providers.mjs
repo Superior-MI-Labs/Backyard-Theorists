@@ -74,9 +74,25 @@ export async function expandProvider(id){
  const parsed=parseExternal(id);if(!parsed)throw Error("Unknown external node");
  const {provider,key}=parsed;
  if(provider==="wikidata"){
-  const d=await wdCall({action:"wbgetentities",ids:key,props:"labels|descriptions|claims|info|sitelinks",languages:"en",sitefilter:"enwiki"});
+  let d,partial=false;
+  try{d=await wdCall({action:"wbgetentities",ids:key,props:"labels|descriptions|claims|info",languages:"en"})}
+  catch(error){
+   if(error.message!=="Provider response exceeds limit")throw error;
+   partial=true;
+   d=await wdCall({action:"wbgetentities",ids:key,props:"labels|descriptions|info",languages:"en"});
+   const metadata=d.entities?.[key];if(!metadata||Object.hasOwn(metadata,"missing"))throw Error("Entity unavailable");
+   const claims={};
+   // Generic structural relationships only when a full entity exceeds our byte budget.
+   // Request sequentially to limit provider load. An oversized property is skipped.
+   for(const property of ["P31","P279","P361","P527"]){
+    try{const p=await wdCall({action:"wbgetclaims",entity:key,property});Object.assign(claims,p.claims||{})}
+    catch(error){if(error.message!=="Provider response exceeds limit")throw error}
+   }
+   d={entities:{[key]:{...metadata,claims}}};
+  }
   const e=d.entities?.[key];if(!e||Object.hasOwn(e,"missing"))throw Error("Entity unavailable");
   const root=wdNode(e,key),relations=[],refs=[],statements=[];
+  if(partial)root.partialReason="Large entity: preview restricted to instance of, subclass of, part of and has part. Open the source for all statements.";
   for(const [prop,claims] of Object.entries(e.claims||{})){
    if(!pid(prop))continue;
    for(const c of claims||[]){
@@ -84,7 +100,8 @@ export async function expandProvider(id){
     const value=c.mainsnak?.datavalue?.value,other=value?.id;
     const summary={property:prop,value:qid(other)?other:typeof value==="string"?text(value,300):text(JSON.stringify(value??c.mainsnak?.snaktype),400),rank:c.rank||"normal",qualifiers:text(JSON.stringify(c.qualifiers||{}),1200),references:text(JSON.stringify(c.references||[]),1600),statementId:text(c.id,150)};
     statements.push(summary);
-    if(qid(other)&&other!==key&&c.rank!=="deprecated"&&relations.length<MAX_NEIGHBORS){relations.push({prop,other,summary});refs.push(other,prop)}
+    refs.push(prop);
+    if(qid(other)&&other!==key&&c.rank!=="deprecated"&&relations.length<MAX_NEIGHBORS){relations.push({prop,other,summary});refs.push(other)}
    }
    if(statements.length>=60)break;
   }
@@ -92,7 +109,7 @@ export async function expandProvider(id){
   root.properties=statements.map(s=>({...s,property:lookup[s.property]?.labels?.en?.value||s.property,value:lookup[s.value]?.labels?.en?.value||s.value}));
   root.description=text(e.descriptions?.en?.value);const nodes=[root],edges=[];
   for(const {prop,other,summary} of relations){const n=wdNode(lookup[other],other);nodes.push(n);edges.push(link(id,n.id,lookup[prop]?.labels?.en?.value||prop,root.url,{providerProperty:prop,rank:summary.rank,qualifiers:summary.qualifiers,references:summary.references,statementId:summary.statementId,revision:root.revision}))}
-  return {root:id,nodes,edges,truncated:statements.length>=60||relations.length>=MAX_NEIGHBORS}
+  return {root:id,nodes,edges,truncated:partial||statements.length>=60||relations.length>=MAX_NEIGHBORS}
  }
  if(provider==="wikipedia"){
   const d=await wpCall({action:"query",pageids:key,prop:"info|extracts|pageprops",exintro:1,explaintext:1,exchars:450,ppprop:"wikibase_item"});

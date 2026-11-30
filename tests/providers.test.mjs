@@ -8,6 +8,11 @@ globalThis.fetch=async (url,options)=>{
  const u=new URL(url);seen.push({u,options});
  if(u.hostname==="www.wikidata.org"){
   if(u.searchParams.get("action")==="wbsearchentities")return response({search:[{id:"Q1",label:"Fixture entity",description:"Fixture description"}]});
+  if(u.searchParams.get("ids")==="Q3"){
+   if(u.searchParams.get("props").includes("claims"))return new Response("x".repeat(2*1024*1024+1));
+   return response({entities:{Q3:{id:"Q3",lastrevid:100,labels:{en:{value:"Large entity"}}}}});
+  }
+  if(u.searchParams.get("action")==="wbgetclaims")return response({claims:u.searchParams.get("property")==="P31"?{P31:[{id:"Q3$abc",rank:"normal",mainsnak:{datavalue:{value:{id:"Q2"}}}}]}:{}});
   if(u.searchParams.get("ids")==="Q1")return response({entities:{Q1:{id:"Q1",lastrevid:99,labels:{en:{value:"Fixture entity"}},claims:{P31:[{id:"Q1$abc",rank:"normal",mainsnak:{datavalue:{value:{id:"Q2"}}},qualifiers:{P580:[{}]},references:[{hash:"ref"}]}]}}}});
   return response({entities:{Q2:{labels:{en:{value:"Fixture type"}}},P31:{labels:{en:{value:"instance of"}}}}});
  }
@@ -47,4 +52,8 @@ test("reject unsupported IDs and provider failures; repeat query uses cache",asy
  await assert.rejects(expandProvider("external:wikidata:bad"));
  const original=globalThis.fetch;globalThis.fetch=async()=>new Response("rate limit",{status:429});
  try{await assert.rejects(searchProvider("wikipedia","new query"),/429/)}finally{globalThis.fetch=original}
+});
+
+test("oversized Wikidata entities fall back to bounded structural statements",async()=>{
+ const b=await expandProvider("external:wikidata:Q3");assert.equal(b.truncated,true);assert.ok(b.nodes[0].partialReason);assert.equal(b.nodes[0].revision,100);assert.ok(b.edges.some(e=>e.to==="external:wikidata:Q2"));assert.equal(seen.filter(x=>x.u.searchParams.get("action")==="wbgetclaims"&&x.u.searchParams.get("entity")==="Q3").length,4);
 });
