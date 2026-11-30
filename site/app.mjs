@@ -1,9 +1,11 @@
+import {PROVIDERS,parseExternal,searchProvider,expandProvider} from "./providers.mjs";
 import {makeGraph,branchView,previewLayout,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId} from "./graph.mjs";
 const $=id=>document.getElementById(id);
 const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const svg=(tag,attrs={},text)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;return n};
 const ICONS={
+ globe:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2c-7 6-7 14 0 20 M12 2c7 6 7 14 0 20",
  orbit:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M4 17L20 7 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
  history:"M3 11a9 9 0 1 1 3 7 M3 5v6h6 M12 7v5l4 2",
  user:"M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M4 21v-2a8 8 0 0 1 16 0v2",
@@ -28,9 +30,10 @@ const compact=(s,n=34)=>s.length>n?s.slice(0,n-1)+"…":s;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const storageKey="backyard-nexus-workspace-v1";
 let local={pins:[],notes:""},data,graph,state,step=0,maxStep=0,lastHash="",renderEpoch=0,lastNodeClick=null;
+let discovery={query:"",providers:["wikidata","wikipedia","dnd5e"],results:[],busy:false,epoch:0},menu=null,externalBusy=new Set();
 try{const v=JSON.parse(localStorage.getItem(storageKey)||"null");if(v&&Array.isArray(v.pins)&&typeof v.notes==="string")local={pins:v.pins.filter(x=>typeof x==="string").slice(0,LIMIT),notes:v.notes.slice(0,200000)}}catch{}
 function saveLocal(){try{localStorage.setItem(storageKey,JSON.stringify(local));return true}catch{return false}}
-const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
+const defaults=()=>({view:"graph",focus:null,selected:null,edge:null,visible:[],expanded:[],preview:null,trail:[],positions:[],multi:[],hidden:[],hiddenEdges:[],spotlight:false,query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false,camera:null,compare:null,tab:null});
 const filters=()=>({query:state.query,category:state.category,collection:state.collection,type:state.type,lens:state.lens,historical:state.historical});
 const nodes=ids=>ids.map(id=>graph.nodes.get(id)).filter(Boolean);
 const selected=()=>graph.nodes.get(state.selected);
@@ -46,6 +49,7 @@ function initial(){
  }return d
 }
 function hashFor(){
+ if(state.view==="discover")return "#discover";
  if(state.view==="submit"||state.view==="policy"||state.view==="notes")return "#"+state.view;
  if(state.view==="detail"&&state.tab){const n=graph.nodes.get(state.tab);if(n?.type==="version")return "#work/"+encodeURIComponent(n.id);return "#node/"+encodeURIComponent(state.tab)}
  if(state.view==="list"){if(state.collection==="foundation")return "#foundation";if(state.type==="work")return "#library"+(state.category?"/"+encodeURIComponent(state.category):"");if(state.type==="topic")return "#codex";if(state.type==="author")return "#authors";return "#results";}
@@ -57,10 +61,12 @@ function store(replace){const hash=hashFor();lastHash=hash;history[replace?"repl
 function restore(v){const d=defaults();Object.assign(d,v||{});d.visible=(Array.isArray(d.visible)?d.visible:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);d.expanded=(Array.isArray(d.expanded)?d.expanded:[]).filter(id=>graph.nodes.has(id)).slice(0,LIMIT);for(const k of ["focus","selected","tab","preview"])if(!graph.nodes.has(d[k]))d[k]=null;if(!graph.edges.has(d.edge))d.edge=null;d.trail=(Array.isArray(d.trail)?d.trail:[]).filter(id=>graph.nodes.has(id)).slice(-LIMIT);d.positions=(Array.isArray(d.positions)?d.positions:[]).filter(v=>Array.isArray(v)&&graph.nodes.has(v[0])&&v[1]&&Number.isFinite(v[1].x)&&Number.isFinite(v[1].y)).slice(0,LIMIT);return d}
 function fromHash(){
  const d=initial();let parts=location.hash.slice(1).split("/"),p=parts[0],arg;try{arg=decodeURIComponent(parts.slice(1).join("/"))}catch{return d}
- if(["submit","policy","notes"].includes(p)){d.view=p;return d}
+ if(["submit","policy","notes","discover"].includes(p)){d.view=p;return d}
  if(p==="work"||p==="node"||(p==="nexus"&&arg)){
   const id=graph.nodes.has(arg)?arg:graph.nodes.has(workId(arg))?workId(arg):null;
-  if(id){d.focus=id;d.selected=id;d.visible=[id];d.expanded=[id];if(p!=="nexus"){d.view="detail";d.tab=id}}return d
+  if(id){d.focus=id;d.selected=id;d.visible=[id];d.expanded=[id];if(p!=="nexus"){d.view="detail";d.tab=id}}
+  else if(parseExternal(arg)){d.view="discover";discovery.recover=arg}
+  return d
  }
  if(p==="compare"){
   let type,id;try{type=decodeURIComponent(parts[1]||"");id=decodeURIComponent(parts.slice(2).join("/"))}catch{return d}
@@ -74,7 +80,7 @@ function fromHash(){
  return d
 }
 function change(patch,{replace=false,partial=false}={}){
- state={...state,...patch};
+ closeMenu();state={...state,...patch};
  if(!replace){step++;maxStep=step}
  store(replace);if(partial){renderChrome();renderDetails();markSelection()}else render();
 }
@@ -94,7 +100,7 @@ function selectNode(id){if(!graph.nodes.has(id))return;revealInspector();
  change({selected:id,edge:null,preview:id,trail,spotlight:true},{replace:true});
 }
 function clickNode(id,ev){
- if(ev.ctrlKey||ev.metaKey){lastNodeClick=null;pin(id);selectNode(id);return}
+ if(ev.ctrlKey||ev.metaKey){lastNodeClick=null;toggleMulti(id);return}
  // Preview redraws SVG nodes; recognize the second click by stable ID and pointer position.
  const now=performance.now(),last=lastNodeClick;
  if(last&&last.id===id&&now-last.time<=450&&Math.hypot(ev.clientX-last.x,ev.clientY-last.y)<=12){
@@ -102,8 +108,9 @@ function clickNode(id,ev){
  }
  lastNodeClick={id,time:now,x:ev.clientX,y:ev.clientY};selectNode(id)
 }
+function toggleMulti(id){const multi=state.multi.includes(id)?state.multi.filter(v=>v!==id):[...state.multi,id];change({multi,selected:id,edge:null,preview:null,trail:[],spotlight:false},{replace:true})}
 function clearPreview(){
- lastNodeClick=null;change({preview:null,trail:[],spotlight:false,edge:null,selected:state.focus},{replace:true})
+ lastNodeClick=null;change({preview:null,trail:[],multi:[],spotlight:false,edge:null,selected:state.focus},{replace:true})
 }
 function collapse(id){
  if(!id||!state.expanded.includes(id))return;
@@ -126,7 +133,7 @@ function markSelection(){
  const e=activeEdge(),center=state.spotlight?(state.preview||state.selected):null;
  const direct=new Set(center?[center,...graph.neighbors(center,{historical:state.historical,origin:state.origin}).map(v=>v.node.id)]:e?[e.from,e.to]:[]);
  document.querySelectorAll(".graph-node").forEach(g=>{
-  const id=g.dataset.node;g.classList.toggle("selected",id===state.selected);g.classList.toggle("focused",id===state.focus);
+  const id=g.dataset.node;g.classList.toggle("selected",id===state.selected);g.classList.toggle("multi-selected",state.multi.includes(id));g.classList.toggle("focused",id===state.focus);
   g.classList.toggle("pinned",local.pins.includes(id));g.classList.toggle("context-muted",direct.size>0&&!direct.has(id));g.classList.toggle("context-active",direct.has(id))
  });
  document.querySelectorAll(".graph-edge").forEach(g=>{
@@ -152,13 +159,14 @@ function renderChrome(){
   b.append(icon(glyph),document.createTextNode(name));b.setAttribute("aria-pressed",String(type?state.view==="list"&&state.type===type:state.view==="graph"));nav.append(b)
  }
  const foundation=button("",()=>change({view:"list",type:"work",collection:"foundation",query:"",category:"",lens:"Explorer",isolate:false}));foundation.append(icon("network","#54e6cf"),document.createTextNode("Knowledge Foundation"));foundation.setAttribute("aria-pressed",String(state.view==="list"&&state.collection==="foundation"));nav.append(foundation);
+ const discover=button("",()=>openDiscovery());discover.append(icon("globe","#93b2ff"),document.createTextNode("Discover external knowledge"));discover.setAttribute("aria-pressed",String(state.view==="discover"));nav.append(discover);
  const ws=button("",()=>change({view:"notes"}));ws.append(icon("note"),document.createTextNode("Research workspace"));ws.setAttribute("aria-pressed",String(state.view==="notes"));nav.append(ws);
  const f=$("filters");f.replaceChildren(sub("Knowledge filters"),
   field("Lens",Object.keys(LENSES).map(v=>[v,v]),state.lens,lens=>filterChange({lens})),
   field("Node type",[["","All types"],...Object.entries(TYPES).map(([v,t])=>[v,t.label])],state.type,type=>filterChange({type})),
-  field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"]],state.collection,collection=>filterChange({collection})),
+  field("Collection",[["","All collections"],["submission","Independent submissions"],["foundation","Knowledge Foundation"],["external","External providers"]],state.collection,collection=>filterChange({collection})),
   field("Domain",[["","All domains"],...[...new Set(Object.values(data.records).map(r=>r.category))].sort().map(v=>[v,v])],state.category,category=>filterChange({category})),
-  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"]],state.origin,origin=>filterChange({origin})),
+  field("Relationships",[["","All connections"],["explicit","Explicit only"],["discovered","Shared keys only"],["structural","Structural only"],["external","Provider relationships"]],state.origin,origin=>filterChange({origin})),
   check("Include historical versions",state.historical,historical=>filterChange({historical,visible:state.visible.filter(id=>graph.inScope(id,historical)),focus:graph.inScope(state.focus,historical)?state.focus:null,selected:graph.inScope(state.selected,historical)?state.selected:null,edge:null,tab:graph.inScope(state.tab,historical)?state.tab:null,view:state.view==="detail"?"graph":state.view})),
   check("Isolate matches",state.isolate,isolate=>filterChange({isolate,view:"graph"})));
  const actions=el("div",null,"actions");actions.append(button("Reset filters",()=>filterChange({query:"",category:"",collection:"",type:"",origin:"",lens:"Explorer",historical:true,isolate:false})),button("Build graph",doSearch));f.append(actions);
@@ -170,7 +178,7 @@ function renderChrome(){
  if(state.preview&&state.preview!==state.focus){const p=graph.nodes.get(state.preview);if(p){for(const id of state.trail.slice(-3)){const v=graph.nodes.get(id);if(v&&id!==state.focus&&id!==state.preview)crumb.append(el("span","›"),button(compact(v.label,20),()=>selectNode(id)))}crumb.append(el("span","· Preview: "+compact(p.label,35),"preview-label"))}}
  if(activeEdge())crumb.append(el("span","›"),el("span",REL[activeEdge().type]?.label||activeEdge().type));
  const tabs=$("tabs");tabs.replaceChildren();
- for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
+ for(const [key,label,available] of [["graph","Nexus",true],["list","Results",true],["detail",state.tab?compact(graph.nodes.get(state.tab)?.label||"Details",30):"Details",!!state.tab],["compare","Compare",!!state.compare],["notes","Research workspace",true],["discover","Discover",true],["submit","Submit an idea",state.view==="submit"],["policy","Policy",state.view==="policy"]]){
   if(!available)continue;const b=button(label,()=>change({view:key}));b.setAttribute("aria-pressed",String(state.view===key));tabs.append(b)
  }
 }
@@ -184,9 +192,15 @@ function block(parent,title,children){if(!children.length)return;const b=el("sec
 function info(parent,label,value){if(value)parent.append(sub(label),el("p",value))}
 function relationRow(e,id){
  const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>selectNode(n.id),"node-link");
- b.append(icon(nodeIcon(n),appearance(n).color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
+ b.append(icon(nodeIcon(n),appearance(n).color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(e.predicate||REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
 function provenance(parent,n){
+ if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));const a=anchor("View original source ↗",n.provider==="wikipedia"&&n.revision?"https://en.wikipedia.org/?oldid="+encodeURIComponent(n.revision):n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
+  if(n.provider==="wikipedia"){parent.append(el("small","Extract shortened for preview. Wikipedia contributors; CC BY-SA 4.0."),anchor("License","https://creativecommons.org/licenses/by-sa/4.0/"))}
+  if(n.provider==="dnd5e"){parent.append(el("small","This work includes material from the System Reference Document 5.1 by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under CC BY 4.0."),anchor("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/"))}
+  const props=el("details");props.append(el("summary","Provider properties · "+(n.properties?.length||0)));for(const p of n.properties||[]){const c=el("div",null,"card");c.append(el("h3",p.property),el("p",p.value));if(p.rank)c.append(el("small","Rank: "+p.rank));if(p.qualifiers&&p.qualifiers!=="{}")c.append(el("small","Qualifiers (bounded preview): "+p.qualifiers));if(p.references&&p.references!=="[]")c.append(el("small","References (bounded preview): "+p.references));props.append(c)}if(n.properties?.length)parent.append(props);
+  parent.append(button(externalBusy.has(n.id)?"Retrieving…":"Retrieve relationships",()=>retrieve(n.id)));
+ }
  if(n.assessment){const a=n.assessment;parent.append(sub("Evidence assessment"),el("p",a.assessment.replaceAll("-"," ")+" · "+a.evidence_kind.replaceAll("-"," ")),el("p",a.scope),el("small","Uncertainty: "+a.uncertainty),el("small",a.review+" · "+a.attribution))}
  if(n.type==="source"){const s=n.source;info(parent,"Credit",s.credit);info(parent,"Edition",s.edition);info(parent,"Accessed",s.accessed);info(parent,"Rights",s.rights);const a=anchor("Visit source ↗",s.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a)}
  const refs=graph.neighbors(n.id,{historical:state.historical}).filter(v=>v.edge.type==="citation"&&v.node.type==="source");
@@ -195,9 +209,9 @@ function provenance(parent,n){
 function renderDetails(){
  const d=$("details"),e=activeEdge(),n=selected();d.replaceChildren();
  if(e){
-  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(c.label||e.type),note(e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":"Derived from the canonical publication structure."));
+  const c=REL[e.type]||{};d.append(el("div",e.origin.toUpperCase()+" RELATIONSHIP","kind"),heading(e.predicate||c.label||e.type),note(e.origin==="external"?"Provider-reported relationship. A link or statement is not verified evidence.":e.origin==="discovered"?"Shared classification is not equivalence or evidence.":e.origin==="explicit"?"Inspect attribution, scope and review status.":"Derived from the canonical publication structure."));
   info(d,"From",graph.nodes.get(e.from).label);d.append(nodeRow(graph.nodes.get(e.from)));info(d,"To",graph.nodes.get(e.to).label);d.append(nodeRow(graph.nodes.get(e.to)));
-  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);return
+  info(d,"Reason",e.source||"Canonical "+e.type+" relation");info(d,"Attribution",e.attribution);info(d,"Review status",e.status);if(e.origin==="external"){info(d,"Property",e.providerProperty);info(d,"Rank",e.rank);info(d,"Qualifiers (bounded preview)",e.qualifiers);info(d,"References (bounded preview)",e.references);info(d,"Revision",e.revision?String(e.revision):"");const a=anchor("Open provider record ↗",e.source);a.target="_blank";a.rel="noopener noreferrer";d.append(a)}return
  }
  if(!n){d.append(note("Select a node or edge to inspect it. Search or expand to discover related knowledge."));return}
  const head=el("div",null,"inspect-head"),t=el("div");t.append(el("div",appearance(n).label+(n.format?" · "+n.format:""),"kind"),heading(n.label));head.append(icon(nodeIcon(n),appearance(n).color),t);d.append(head);
@@ -215,20 +229,20 @@ function renderDetails(){
  }
  const actions=el("div",null,"actions");actions.append(button("Focus",()=>navigate(n.id)),button("Expand",()=>navigate(n.id,{expand:true})),button(local.pins.includes(n.id)?"Unpin":"Pin",()=>pin(n.id)),button("Open details",()=>openDetail(n.id)));
  if(state.expanded.includes(n.id))actions.append(button("Collapse branch",()=>collapse(n.id)));
- d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
+ actions.append(button("Discover related knowledge",()=>openDiscovery(n.label)));d.append(actions);if(state.preview===n.id)d.append(note("Preview only · double-click or Expand to commit. Existing focus is unchanged."));
  if(n.type==="topic")d.append(button("Compare definitions",()=>change({view:"compare",compare:{type:"topic",id:n.id}})));
  if(n.type==="work"||n.type==="version")d.append(button("Compare versions",()=>change({view:"compare",compare:{type:"work",id:n.work}})));
  if(typeof n.source==="string"&&n.record){const matching=n.record.assets.filter(a=>n.source.includes(a.file));block(d,"Referenced materials",matching.map(a=>nodeRow(graph.nodes.get(assetId(n.record.id,a.file)),()=>openDetail(assetId(n.record.id,a.file)))))}
- const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});block(d,"Connections · "+related.length,related.slice(0,35).map(v=>relationRow(v.edge,n.id)));
- if(related.length>35)d.append(el("small","Showing first 35. Expand the neighborhood or refine scope."));
+ const related=graph.neighbors(n.id,{historical:state.historical,origin:state.origin});if(related.length){d.append(heading("Connections · "+related.length));const groups=new Map();for(const v of related){const k=v.edge.predicate||REL[v.edge.type]?.label||v.edge.type;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}for(const [k,vs] of groups){const group=el("details",null,"connection-group");group.open=related.length<=12;group.append(el("summary",k+" · "+vs.length));let shown=0;const rows=el("div");const more=button("Show more",()=>add());function add(){for(const v of vs.slice(shown,shown+20))rows.append(relationRow(v.edge,n.id));shown+=20;more.hidden=shown>=vs.length}group.append(rows,more);add();d.append(group)}}
 }
 function graphView(){
  const roots=state.isolate?graph.search(filters()).map(n=>n.id):state.visible;
- return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed:state.isolate?new Set(roots):null})
+ const allowed=new Set((state.isolate?roots:[...graph.nodes.keys()]).filter(id=>!state.hidden.includes(id)));
+ return branchView(graph,{roots,expanded:state.isolate?[]:state.expanded,pins:state.isolate?[]:local.pins,focus:state.focus,preview:state.preview,trail:state.trail,historical:state.historical,origin:state.origin,allowed})
 }
 function renderGraph(){
  const content=$("content");content.className="graph-view";content.replaceChildren();
- const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
+ const view=graphView(),ids=view.visible,es=graph.induced(ids,state.origin).filter(e=>!state.hiddenEdges.includes(e.id)),positions=previewLayout(view.committed,ids,state.focus,state.preview,state.positions,graph),tools=el("div",null,"canvas-tools"),wrap=el("div",null,"graph-wrap");
  state.positions=[...positions];rootStatus(view);
  function rootStatus(v){content.dataset.focus=state.focus||"";content.dataset.preview=state.preview||"";content.dataset.expanded=JSON.stringify(state.expanded);content.dataset.previewCount=String(v.added.length)}
  const root=svg("svg",{"aria-label":"Interactive knowledge graph",role:"group",preserveAspectRatio:"xMidYMid meet"}),defs=svg("defs"),layer=svg("g");
@@ -237,10 +251,10 @@ function renderGraph(){
  let fitted=pointValues.length?[Math.min(...xs)-145,Math.min(...ys)-100,Math.max(500,Math.max(...xs)-Math.min(...xs)+290),Math.max(400,Math.max(...ys)-Math.min(...ys)+200)]:[-250,-200,500,400];
  let cam=Array.isArray(state.camera)&&state.camera.length===4?state.camera.slice():fitted.slice();
  state.camera=cam.slice();store(true);
- const apply=()=>root.setAttribute("viewBox",cam.join(" "));
+ const apply=()=>{root.setAttribute("viewBox",cam.join(" "));root.classList.toggle("zoom-distant",cam[2]>2400)};
  function persist(){state.camera=cam.slice();store(true)}
  const zoom=(factor,cx=.5,cy=.5)=>{const w=Math.min(30000,Math.max(120,cam[2]*factor)),h=cam[3]*w/cam[2];cam=[cam[0]+(cam[2]-w)*cx,cam[1]+(cam[3]-h)*cy,w,h];apply();persist()};
- tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned));
+ tools.append(button("−",()=>zoom(1.25)),button("+",()=>zoom(.8)),button("Fit",()=>{cam=fitted.slice();apply();persist()}),button("Home",reset),button("Expand selection",()=>{if(selected())navigate(selected().id,{expand:true})}),button("Collapse selection",()=>collapse(state.selected)),button("Clear preview",clearPreview),button("Pinned",showPinned),button("Find path",pathPinned),button("Actions",()=>openMenu(null,null,tools.getBoundingClientRect().left+20,tools.getBoundingClientRect().bottom)),button("Restore hidden",()=>change({hidden:[],hiddenEdges:[]})));
  if(!ids.length)wrap.append(el("p","No visible nodes. Clear filters, build a graph or include historical versions.","empty"));
  const filtersActive=state.query||state.category||state.collection||state.type||state.lens!=="Explorer";
  const matched=id=>!filtersActive||graph.matches(graph.nodes.get(id),filters())||id===state.selected||local.pins.includes(id);
@@ -250,19 +264,20 @@ function renderGraph(){
   const a=positions.get(e.from),b=positions.get(e.to);if(!a||!b)continue;const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
   const x1=a.x+ux*21,y1=a.y+uy*21,x2=b.x-ux*25,y2=b.y-uy*25,bend=Math.min(22,len*.1);
   const path="M"+x1+" "+y1+" Q"+((x1+x2)/2-uy*bend)+" "+((y1+y2)/2+ux*bend)+" "+x2+" "+y2;
-  const rel=REL[e.type]||{color:"#8793b4",label:e.type},g=svg("g",{class:"graph-edge",tabindex:0,role:"button","aria-label":rel.label+": "+graph.nodes.get(e.from).label+" to "+graph.nodes.get(e.to).label});
+  const rel=REL[e.type]||{color:"#8793b4",label:e.type},g=svg("g",{class:"graph-edge",tabindex:0,role:"button","aria-label":(e.predicate||rel.label)+": "+graph.nodes.get(e.from).label+" to "+graph.nodes.get(e.to).label});
   g.dataset.edge=e.id;const style={d:path,fill:"none",stroke:rel.color,"stroke-width":1.5,opacity:matched(e.from)&&matched(e.to)?.75:.13,class:"visible"};
-  if(e.origin==="discovered")style["stroke-dasharray"]="2 6";else if(e.status==="proposed"||e.status==="disputed")style["stroke-dasharray"]="7 4";
+  if(e.origin==="external")style["stroke-dasharray"]="10 3 2 3";else if(e.origin==="discovered")style["stroke-dasharray"]="2 6";else if(e.status==="proposed"||e.status==="disputed")style["stroke-dasharray"]="7 4";
   if(e.origin!=="discovered")style["marker-end"]="url(#"+markerIDs.get(e.type)+")";
-  g.append(svg("title",{},rel.label+" · "+(e.status||e.origin)),svg("path",style),svg("path",{d:path,class:"hit"}));g.onclick=()=>selectEdge(e.id);g.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectEdge(e.id)}};layer.append(g)
+  g.append(svg("title",{},(e.predicate||rel.label)+" · "+(e.status||e.origin)),svg("path",style),svg("path",{d:path,class:"hit"}));g.onclick=()=>selectEdge(e.id);g.onkeydown=ev=>{if(ev.key==="ContextMenu"||(ev.shiftKey&&ev.key==="F10")){ev.preventDefault();const p=g.getBoundingClientRect();openMenu(null,e.id,p.x,p.y)}else if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();selectEdge(e.id)}};layer.append(g)
  }
  for(const id of ids){
   const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:0,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
   g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
-  g.onclick=ev=>clickNode(id,ev);g.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}else if(ev.key==="Escape"){ev.preventDefault();clearPreview()}};layer.append(g)
+  g.onclick=ev=>clickNode(id,ev);g.onkeydown=ev=>{if(ev.key==="ContextMenu"||(ev.shiftKey&&ev.key==="F10")){ev.preventDefault();const p=g.getBoundingClientRect();openMenu(id,null,p.x,p.y)}else if(ev.key==="Enter"){ev.preventDefault();selectNode(id)}else if(ev.key===" "){ev.preventDefault();navigate(id,{expand:true})}else if(ev.key==="Escape"){ev.preventDefault();clearPreview()}};layer.append(g)
  }
  let drag=null;
  const coord=e=>{const p=root.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(root.getScreenCTM().inverse())};
+ root.addEventListener("contextmenu",e=>{e.preventDefault();const n=e.target.closest(".graph-node"),edge=e.target.closest(".graph-edge");openMenu(n?.dataset.node||null,edge?.dataset.edge||null,e.clientX,e.clientY)});
  root.addEventListener("pointerdown",e=>{
   if(drag||!(e.button===1||(e.button===0&&!e.target.closest(".graph-node,.graph-edge"))))return;
   e.preventDefault();lastNodeClick=null;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cam:cam.slice(),scale:root.getScreenCTM().a,moved:false,button:e.button};
@@ -338,7 +353,8 @@ function renderNotes(){
  const t=el("textarea",null,"notes");t.value=local.notes;t.setAttribute("aria-label","Private research notes");t.placeholder="Questions, assumptions, observations and research directions…";const saved=el("p","","muted");t.oninput=()=>{local.notes=t.value.slice(0,200000);saved.textContent=saveLocal()?"Saved in this browser":"Storage unavailable; export before leaving"};
  const actions=el("div",null,"actions");actions.append(button("Export research JSON",()=>{const blob=new Blob([JSON.stringify({format:"backyard-research-v1",pins:local.pins,notes:local.notes},null,2)],{type:"application/json"}),u=URL.createObjectURL(blob),a=anchor("Download",u);a.download="backyard-research.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}),button("Explore pins",showPinned),button("Find path between two pins",pathPinned));s.append(t,saved,actions,heading("Pinned nodes"));
  for(const n of nodes(local.pins)){const c=el("div",null,"card");c.append(nodeRow(n),button("Remove pin",()=>{pin(n.id);renderNotes()}));s.append(c)}
- if(!local.pins.length)s.append(note("Pin nodes from their inspector or Ctrl-click on the graph."));
+ for(const id of local.pins.filter(id=>!graph.nodes.has(id)&&parseExternal(id))){const c=el("div",null,"card");c.append(el("p",id),button("Retrieve external reference",()=>{openDiscovery();discovery.recover=id;renderDiscovery()}));s.append(c)}
+ if(!local.pins.length)s.append(note("Pin nodes from their inspector or context menu. Ctrl-click selects multiple nodes."));
  s.append(note("Local storage is device-specific, not encrypted or synchronized. Export your work for backups. Do not store confidential material on a shared device."));
 }
 function renderSubmit(){
@@ -348,11 +364,51 @@ function renderSubmit(){
  s.append(note("Only submit material you have the right to share. Do not send confidential or patent-sensitive material. Public Git history can persist. AI may misinterpret content; approval is required before publication."),button("Read publication and rights policy",()=>change({view:"policy"})))
 }
 async function renderPolicy(){const s=sheet("Publication policy","Independent work, clear responsibility."),p=el("p","Loading policy…","text-preview");s.append(p);try{const r=await fetch("policy.txt");if(!r.ok)throw Error();p.textContent=await r.text()}catch{p.textContent="Policy unavailable. Contact superior.mi.labs@gmail.com before submitting."}}
+function closeMenu(){if(menu){menu.remove();menu=null}}
+function copyText(s){navigator.clipboard?.writeText(s).then(()=>{$("status").textContent="Copied link"},()=>{$("status").textContent="Clipboard unavailable"})}
+function openMenu(id,edgeId,x,y){
+ closeMenu();const n=graph.nodes.get(id),e=graph.edges.get(edgeId),ids=n&&state.multi.includes(id)?state.multi:n?[id]:state.multi;
+ const m=el("div",null,"context-menu");m.setAttribute("role","menu");m.append(sub(n?compact(n.label,38):e?(e.predicate||REL[e.type]?.label):"Canvas actions"));
+ const action=(label,fn)=>{const b=button(label,()=>{closeMenu();fn()});b.setAttribute("role","menuitem");m.append(b)};
+ if(n){action("Preview relationships",()=>selectNode(id));action("Focus on node",()=>navigate(id));action("Expand relationships",()=>navigate(id,{expand:true}));if(state.expanded.includes(id))action("Collapse branch",()=>collapse(id));if(n.external)action("Retrieve provider relationships",()=>retrieve(id));action("Inspect details",()=>openDetail(id));action("Discover related knowledge",()=>openDiscovery(n.label));action(local.pins.includes(id)?"Unpin node":"Pin node",()=>pin(id));action("Copy node link",()=>copyText(new URL("#node/"+encodeURIComponent(id),location.href).href));action("Hide from canvas",()=>change({hidden:[...new Set([...state.hidden,...ids])],preview:null,trail:[],spotlight:false}));}
+ else if(e){action("Inspect relationship",()=>selectEdge(edgeId));action("Explore both endpoints",()=>change({visible:[...new Set([...state.visible,e.from,e.to])].slice(0,LIMIT),preview:null,trail:[],spotlight:false}));action("Hide relationship",()=>change({hiddenEdges:[...state.hiddenEdges,edgeId]}))}
+ else{action("Discover knowledge",()=>openDiscovery());action("Fit graph",()=>{state.camera=null;renderGraph()});action("Clear preview and selection",clearPreview);action("Restore hidden",()=>change({hidden:[],hiddenEdges:[]}));action("Previous exploration",()=>{if(step>0)history.back()})}
+ if(ids.length>1){action("Pin selected ("+ids.length+")",()=>{local.pins=[...new Set([...local.pins,...ids])].slice(-LIMIT);saveLocal();render()});action("Isolate selected",()=>change({visible:ids,expanded:[],preview:null,trail:[],focus:ids[0],selected:ids[0],camera:null,spotlight:false,isolate:false,hidden:graphView().visible.filter(v=>!ids.includes(v))}));if(ids.length===2)action("Find path between selected",()=>{const p=graph.path(...ids,{historical:state.historical,origin:state.origin});if(!p||p.length>LIMIT){$("status").textContent="No bounded path in retrieved knowledge";return}change({visible:p,expanded:[],preview:null,trail:[],multi:[],focus:p[0],selected:p[0],camera:null,spotlight:false,hidden:[],hiddenEdges:[],isolate:false})})}
+ document.body.append(m);menu=m;const b=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-b.width-4))+"px";m.style.top=Math.max(4,Math.min(y,innerHeight-b.height-4))+"px";m.querySelector("button")?.focus();
+ m.onkeydown=e=>{const bs=[...m.querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();bs[(i+(e.key==="ArrowDown"?1:-1)+bs.length)%bs.length]?.focus()}else if(e.key==="Escape"){e.preventDefault();closeMenu()}}
+}
+function openDiscovery(query=""){if(query)discovery.query=query.slice(0,120);discovery.recover=null;change({view:"discover"})}
+async function runDiscovery(){
+ const q=discovery.query.trim();if(!q||!discovery.providers.length)return;
+ const epoch=++discovery.epoch;discovery.busy=true;discovery.results=[];renderDiscovery();
+ const results=await Promise.all(discovery.providers.map(async provider=>{try{return {provider,nodes:await searchProvider(provider,q)}}catch(e){return {provider,error:e.message||"Unavailable",nodes:[]}}}));
+ if(epoch!==discovery.epoch)return;discovery.busy=false;discovery.results=results;if(state.view==="discover")renderDiscovery();
+}
+function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
+async function retrieve(id){
+ if(externalBusy.has(id))return;externalBusy.add(id);$("status").textContent="Retrieving provider relationships…";
+ const originalView=state.view,originalSelection=state.selected;
+ try{const b=await expandProvider(id);graph.ingest(b);
+  // A late response may update the session cache, never hijack a different exploration.
+  if(state.view===originalView&&state.selected===originalSelection){const n=graph.nodes.get(id);if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();$("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");}
+ }catch(e){$("status").textContent="External retrieval failed: "+e.message}finally{externalBusy.delete(id)}
+}
+function renderDiscovery(){
+ const s=sheet("Discover external knowledge","Search public providers explicitly. Results stay in this browser session; nothing is added to the published catalog.");
+ s.append(note("Your search terms are sent to selected providers. Do not send private research or confidential information. External results may be incomplete, disputed or unavailable."));
+ if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
+ const f=el("form"),input=el("input");input.type="search";input.placeholder="Search a topic, character, item or concept";input.setAttribute("aria-label","External search");input.maxLength=120;input.value=discovery.query;input.oninput=()=>{discovery.query=input.value};input.style.width="100%";f.append(input);
+ for(const [id,p] of Object.entries(PROVIDERS)){const c=el("div",null,"card");c.append(check(p.label,discovery.providers.includes(id),v=>{discovery.providers=v?[...new Set([...discovery.providers,id])]:discovery.providers.filter(x=>x!==id)}),el("small",p.scope+" · "+p.license));f.append(c)}
+ const submit=el("button",discovery.busy?"Searching…":"Search selected providers","primary");submit.type="submit";submit.disabled=discovery.busy;f.append(submit);f.onsubmit=e=>{e.preventDefault();runDiscovery()};s.append(f);
+ for(const result of discovery.results){s.append(heading(PROVIDERS[result.provider].label));if(result.error){s.append(note("Provider unavailable: "+result.error));continue}if(!result.nodes.length)s.append(el("p","No results.","muted"));for(const n of result.nodes){const c=el("div",null,"card");c.append(el("h3",n.label),el("p",n.description,"muted"),button("Add to canvas",()=>addExternal(n)),el("small",n.license));s.append(c)}}
+}
 function render(){
  renderEpoch++;renderChrome();renderDetails();$("status").textContent=graph.nodes.size+" indexed nodes · "+graph.edges.size+" relationships · "+data.current.length+" current works";
- if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
+ if(state.view==="discover")renderDiscovery();else if(state.view==="detail")renderDetail();else if(state.view==="list")renderList();else if(state.view==="compare")renderCompare();else if(state.view==="notes")renderNotes();else if(state.view==="submit")renderSubmit();else if(state.view==="policy")renderPolicy();else renderGraph()
 }
 function setup(){
+ document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&menu){closeMenu();return}if(e.target.closest?.("input,textarea,select,button")||state.view!=="graph")return;if(e.key==="Escape")clearPreview();if(e.key.toLowerCase()==="f")document.querySelector(".canvas-tools button:nth-child(3)")?.click()});
  const mobile=matchMedia("(max-width:760px)").matches;if(mobile)$("app").classList.add("no-explorer","no-inspector");
  const toggle=k=>$("app").classList.toggle("no-"+k);
  for(const k of ["explorer","inspector"]){$("hide-"+k).onclick=()=>toggle(k);$("show-"+k).onclick=()=>toggle(k)}

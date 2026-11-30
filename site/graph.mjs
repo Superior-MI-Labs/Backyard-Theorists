@@ -1,9 +1,10 @@
-// Read-only projection of canonical records. No pairwise similarity assertions.
+// Read-only projection of canonical records plus ephemeral provider neighborhoods.
+import {parseExternal} from "./providers.mjs";
 export const TYPES={
  work:{label:"Work",color:"#a79aff",icon:"orbit"},version:{label:"Version",color:"#a79aff",icon:"history"},
  author:{label:"Author",color:"#efa0cf",icon:"user"},topic:{label:"Discovery key",color:"#66cef9",icon:"network"},
  concept:{label:"Definition",color:"#66cef9",icon:"brain"},claim:{label:"Claim",color:"#f5bf69",icon:"claim"},
- material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"}
+ material:{label:"Material",color:"#c1a8ff",icon:"file"},source:{label:"Source",color:"#54e6cf",icon:"file"},external:{label:"External knowledge",color:"#93b2ff",icon:"globe"}
 };
 export const REL={
  contains:{color:"#7186a8",label:"Contains",origin:"structural"},
@@ -13,10 +14,10 @@ export const REL={
  supports:{color:"#54e6cf",label:"Supports"},contradicts:{color:"#f07889",label:"Contradicts"},
  extends:{color:"#ae95ff",label:"Extends"},"depends-on":{color:"#e8b866",label:"Depends on"},
  references:{color:"#65c8ef",label:"References"},"potential-equivalence":{color:"#a6aebf",label:"Potential equivalence"},
- related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"}
+ related:{color:"#a6aebf",label:"Related"},constrains:{color:"#f5bf69",label:"Constrains"},citation:{color:"#54e6cf",label:"Cites source",origin:"structural"},"external-link":{color:"#93b2ff",label:"Provider relationship",origin:"external"}
 };
 export const LENSES={
- Explorer:[],Research:["work","version","topic","concept","claim","material","source"],Learning:["topic","concept","claim","material","source"],
+ Explorer:[],Research:["work","version","topic","concept","claim","material","source","external"],Learning:["topic","concept","claim","material","source","external"],
  Historical:["work","version","topic","concept","claim"],Authors:["author","work","version"],Materials:["work","version","material","source"]
 };
 export const LIMIT=100;
@@ -33,7 +34,7 @@ export function makeGraph(data){
  const node=(n)=>{if(!nodes.has(n.id)){nodes.set(n.id,n);adj.set(n.id,[])}return nodes.get(n.id)};
  const edge=(from,to,type,details={})=>{
   if(!nodes.has(from)||!nodes.has(to))throw Error("Unresolved graph endpoint: "+from+" / "+to);
-  const id=JSON.stringify([from,to,type,details.source||"",details.attribution||"",details.status||""]);
+  const id=JSON.stringify([from,to,type,details.source||"",details.attribution||"",details.status||"",details.predicate||"",details.statementId||""]);
   if(edges.has(id))return;
   const e={id,from,to,type,origin:REL[type]?.origin||"explicit",...details};edges.set(id,e);adj.get(from).push(e);if(from!==to)adj.get(to).push(e);
  };
@@ -71,7 +72,21 @@ export function makeGraph(data){
   for(const e of r.relations)edge(e.from,e.target,e.type,{source:e.source,status:e.status,attribution:e.attribution,origin:"explicit"});
   for(const c of r.citations||[]){const s=nodes.get(sourceId(c.source_id));if(!s)throw Error("Missing source "+c.source_id);if(!s.versions.includes(r.id))s.versions.push(r.id);edge(c.target,s.id,"citation",{source:c.locator,attribution:s.source.credit})}
  }
- const index=new Map([...nodes].map(([id,n])=>[id,[n.label,n.description,n.key,n.kind,n.format,n.category,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase()]));
+ const index=new Map();
+ const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
+ for(const n of nodes.values())reindex(n);
+ function ingest(batch){
+  const incoming=new Map();
+  for(const n of batch.nodes||[]){const p=parseExternal(n.id);if(!p||n.type!=="external"||p.provider!==n.provider||p.key!==n.key)throw Error("Invalid external node");incoming.set(n.id,n)}
+  const newCount=[...incoming.keys()].filter(id=>!nodes.has(id)).length;
+  if([...nodes.values()].filter(n=>n.external).length+newCount>500)throw Error("Session external-node limit reached. Reload to start a new discovery session.");
+  const links=batch.edges||[];
+  for(const e of links)if(e.type!=="external-link"||e.origin!=="external"||!parseExternal(e.from)||!parseExternal(e.to)||!e.source||!e.predicate||![e.from,e.to].every(id=>nodes.has(id)||incoming.has(id)))throw Error("Invalid external relationship");
+  if([...edges.values()].filter(e=>e.origin==="external").length+links.length>2000)throw Error("Session relationship limit reached.");
+  // A lightweight neighbor stub must not overwrite previously fetched details.
+  for(const n of incoming.values()){const old=nodes.get(n.id);if(!old)node(n);else if(n.properties||!old.properties)Object.assign(old,n,{description:n.description||old.description,revision:n.revision||old.revision});reindex(nodes.get(n.id))}
+  for(const e of links){const {from,to,type,...details}=e;edge(from,to,type,details)}
+ }
  const inScope=(id,historical=true)=>{
   const n=nodes.get(id);if(!n)return false;if(historical)return true;
   return n.version?current.has(n.version):n.versions?n.versions.some(v=>current.has(v)):true;
@@ -118,7 +133,7 @@ export function makeGraph(data){
   }
   return null;
  };
- return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path};
+ return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest};
 }
 // Stable radial rings around the focus; bounded graph, no physics loop.
 export function layout(ids,focus){
