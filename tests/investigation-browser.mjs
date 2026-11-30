@@ -98,8 +98,21 @@ try{
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Explore collection",exact:true}).click();
  await page.getByRole("button",{name:"Fit",exact:true}).click();
- const imageNode=page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]'),overlay=page.getByRole("region",{name:"Graph media preview"});
+ const imageNode=page.locator('.graph-node[aria-label="Private file: PRIVATE_IMAGE.png"]'),overlay=page.getByRole("region",{name:"Graph resource preview"});
  const canvas=page.locator("#content"),beforeHover=await canvas.getAttribute("data-preview");
+ // Opening More tools changes the graph's CSS height. Establish eligibility with it already open.
+ const moreTools=page.getByRole("button",{name:"More tools",exact:true});
+ await moreTools.click();assert.equal(await moreTools.getAttribute("aria-expanded"),"true");
+ await imageNode.focus();await page.keyboard.press("Shift+F");
+ const graphRoot=page.locator('svg[aria-label="Interactive knowledge graph"]'),scale=()=>graphRoot.evaluate(n=>n.getScreenCTM().a);
+ for(let i=0;i<8&&(await scale())<1.1;i++)await page.keyboard.press("+");
+ assert.ok((await scale())>=.9,"Thumbnail test must be at eligible zoom after toolbar resize");
+ const thumbnail=imageNode.locator("image.node-thumbnail");await thumbnail.waitFor({state:"attached"});assert.ok((await thumbnail.getAttribute("href")).startsWith("blob:"));
+ const thumbnailToggle=page.getByRole("button",{name:"Image thumbnails",exact:true});
+ await thumbnailToggle.click();assert.equal(await thumbnailToggle.getAttribute("aria-pressed"),"false");await thumbnail.waitFor({state:"detached"});
+ await thumbnailToggle.click();assert.equal(await thumbnailToggle.getAttribute("aria-pressed"),"true");assert.ok((await scale())>=.9);await thumbnail.waitFor({state:"attached"});
+ await moreTools.click();
+ await page.getByRole("button",{name:"Fit",exact:true}).click();
  await imageNode.locator("circle").nth(1).hover();await overlay.waitFor();assert.ok((await overlay.locator("img").getAttribute("src")).startsWith("blob:"));
  assert.equal(await canvas.getAttribute("data-preview"),beforeHover);assert.equal(await overlay.count(),1);
  await page.keyboard.press("Escape");await overlay.waitFor({state:"detached"});
@@ -107,6 +120,7 @@ try{
  await page.keyboard.press("Escape");await overlay.waitFor({state:"detached"});assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")),"Private file: PRIVATE_IMAGE.png");
  await page.keyboard.press("p");await overlay.getByRole("button",{name:"Expand graph preview"}).click();
  await page.getByLabel("Image zoom",{exact:true}).waitFor();await page.getByRole("button",{name:"Previous exploration",exact:true}).click();await imageNode.waitFor();
+ const textNode=page.locator('.graph-node[aria-label="Private file: PRIVATE_FIXTURE.txt"]');await textNode.focus();await page.keyboard.press("p");await overlay.waitFor();await overlay.getByText("PRIVATE_BODY",{exact:true}).waitFor();await page.keyboard.press("Escape");await overlay.waitFor({state:"detached"});
  await imageNode.locator("circle").nth(1).click();
  const quick=page.locator(".resource-quick-preview");await quick.getByRole("button",{name:"Quick preview",exact:true}).click();
  const quickImage=quick.locator("img");await quickImage.waitFor();assert.ok((await quickImage.getAttribute("src")).startsWith("blob:"));

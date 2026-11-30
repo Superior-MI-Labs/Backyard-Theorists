@@ -15,6 +15,7 @@ const publishedExtensions=new Set(["pdf","png","jpg","jpeg","webp","gif","txt","
 export function publishedFormat(name){return publishedExtensions.has(String(name).split(".").at(-1).toLowerCase())?fileFormat(name):{format:"File",mime:null}}
 export function resourceViewer(n){
  if(!n)return null;
+ if(n.local&&n.type==="local-section"&&isLocalId(n.id)&&n.visibility==="session-private"&&typeof n.text==="string")return {kind:"text",mime:"text/plain",quick:true,source:"section"};
  let spec;
  if(n.local&&n.type==="local-file"&&isLocalId(n.id)){
   spec=fileFormat(n.label);if(!spec.mime||n.mime!==spec.mime||n.format!==spec.format)return null;
@@ -23,7 +24,17 @@ export function resourceViewer(n){
   if(!spec.mime||n.format!==spec.format||n.url!=="publications/"+encodeURIComponent(n.record.id)+"/"+encodeURIComponent(n.item.file))return null;
  }else return null;
  const kind=spec.format==="PDF"?"pdf":spec.mime.startsWith("image/")?"image":spec.mime.startsWith("video/")?"video":spec.mime.startsWith("audio/")?"audio":spec.format==="Dataset"?"table":"text";
- return {kind,mime:spec.mime,quick:["image","video","audio"].includes(kind),source:n.local?"local":"published"};
+ return {kind,mime:spec.mime,quick:["image","video","audio"].includes(kind)||(n.local&&["text","table"].includes(kind)),source:n.local?"local":"published"};
+}
+// Graph thumbnails are bounded still-image representations; never load external providers.
+export function thumbnailEligible(n){
+ const v=resourceViewer(n);
+ return v?.kind==="image"&&["image/png","image/jpeg","image/webp","image/bmp"].includes(v.mime)&&(!n.local||Number.isSafeInteger(n.size)&&n.size<=4*1024*1024);
+}
+export function thumbnailTargets(entries,camera,scale,selected,limit=12){
+ if(!Number.isFinite(scale)||scale<.9||!Array.isArray(camera)||camera.length!==4||!camera.every(Number.isFinite))return [];
+ const [x,y,w,h]=camera;
+ return entries.filter(e=>e.x>=x&&e.x<=x+w&&e.y>=y&&e.y<=y+h).sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)||Math.hypot(a.x-x-w/2,a.y-y-h/2)-Math.hypot(b.x-x-w/2,b.y-y-h/2)||a.id.localeCompare(b.id)).slice(0,Math.max(0,Math.min(12,limit))).map(e=>e.id);
 }
 function partsFor(file,directory){
  const path=directory?file.webkitRelativePath:file.name;
