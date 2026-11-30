@@ -148,7 +148,8 @@ test("follow-up lineage preserves accepted findings and survives export/import",
  const child={...parent,id:"finding-child",goal:"Follow-up question",finding:"Fresh finding",parentId:parent.id};
  const root=addFinding(normalizeResearch({}),parent);
  const next=addFinding(root,child);assert.equal(next.findings.length,2);assert.equal(next.findings[0].parentId,parent.id);assert.equal(next.findings[1].finding,parent.finding);
- assert.throws(()=>addFinding(next,parent),/identity/);
+ assert.deepEqual(addFinding(next,parent),next);
+ assert.throws(()=>addFinding(next,{...parent,finding:"Changed finding"}),/identity/);
  assert.throws(()=>addFinding(root,{...child,parentId:"finding-missing"}),/unavailable/);
  assert.throws(()=>addFinding(root,{...child,parentId:child.id}),/requires/);
  const restored=decodeResearch(JSON.stringify({format:"nexus-research-v4",...next}));assert.deepEqual(restored.findings,next.findings);

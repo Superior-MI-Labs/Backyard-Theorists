@@ -57,7 +57,8 @@ export function findingRecord(v){
 }
 export function addFinding(local,v){
  const finding=findingRecord(v);if(!finding)throw Error("A finding requires inspected public sources");
- if(local.findings.some(f=>f.id===finding.id))throw Error("Finding identity already exists");
+ const existing=local.findings.find(f=>f.id===finding.id);
+ if(existing){if(JSON.stringify(existing)===JSON.stringify(finding))return local;throw Error("Finding identity already exists with different content");}
  if(finding.parentId&&!local.findings.some(f=>f.id===finding.parentId))throw Error("Parent finding unavailable");
  if(local.findings.length>=20)throw Error("Finding limit reached; export or remove an existing finding.");
  return normalizeResearch({...local,findings:[finding,...local.findings.filter(f=>f.id!==finding.id)]});
