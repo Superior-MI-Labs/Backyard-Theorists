@@ -1,7 +1,7 @@
 // Read-only projection of canonical records plus ephemeral provider neighborhoods.
 import {parseExternal,retrievedExcerpt} from "./providers.mjs";
 import {privateRelation} from "./research.mjs";
-import {isLocalId,LOCAL_LIMIT} from "./resources.mjs";
+import {isLocalId,LOCAL_LIMIT,publishedFormat} from "./resources.mjs";
 import {derivedKind} from "./derived-content.mjs";
 import {lexicalCandidates,exactReferences,SECTION_LIMIT,SECTION_CHARS,canIndex,createSectionIndex} from "./content.mjs";
 export const TYPES={
@@ -32,7 +32,7 @@ export const topicId=k=>"key:"+k;
 export const sourceId=id=>"source:"+id;
 export const assetId=(id,file)=>"asset:"+id+":"+file;
 export const assetURL=(id,file)=>"publications/"+encodeURIComponent(id)+"/"+encodeURIComponent(file);
-export const materialKind=f=>({pdf:"PDF",png:"Image",jpg:"Image",jpeg:"Image",gif:"Image",webp:"Image",csv:"Dataset",txt:"Text",md:"Markdown"}[f.split(".").at(-1).toLowerCase()]||"File");
+export const materialKind=f=>publishedFormat(f).format;
 export function makeGraph(data){
  const nodes=new Map(),edges=new Map(),adj=new Map(),byWork=new Map(),current=new Set(data.current);
  const node=(n)=>{if(!nodes.has(n.id)){nodes.set(n.id,n);adj.set(n.id,[])}return nodes.get(n.id)};

@@ -9,6 +9,22 @@ const formats={
  docx:["Document",null],doc:["Document",null],odt:["Document",null],xlsx:["Spreadsheet",null],pptx:["Document",null],zip:["Archive",null]
 };
 export function fileFormat(name){const [format,mime]=(Object.hasOwn(formats,String(name).split(".").at(-1).toLowerCase())?formats[String(name).split(".").at(-1).toLowerCase()]:["File",null]);return {format,mime}}
+// Published assets are restricted by the canonical publication pipeline.
+// Local resources additionally support browser-safe media and inert text.
+const publishedExtensions=new Set(["pdf","png","jpg","jpeg","webp","gif","txt","md","csv"]);
+export function publishedFormat(name){return publishedExtensions.has(String(name).split(".").at(-1).toLowerCase())?fileFormat(name):{format:"File",mime:null}}
+export function resourceViewer(n){
+ if(!n)return null;
+ let spec;
+ if(n.local&&n.type==="local-file"&&isLocalId(n.id)){
+  spec=fileFormat(n.label);if(!spec.mime||n.mime!==spec.mime||n.format!==spec.format)return null;
+ }else if(!n.local&&n.type==="material"&&n.visibility!=="session-private"&&typeof n.record?.id==="string"&&typeof n.item?.file==="string"){
+  spec=publishedFormat(n.item.file);
+  if(!spec.mime||n.format!==spec.format||n.url!=="publications/"+encodeURIComponent(n.record.id)+"/"+encodeURIComponent(n.item.file))return null;
+ }else return null;
+ const kind=spec.format==="PDF"?"pdf":spec.mime.startsWith("image/")?"image":spec.mime.startsWith("video/")?"video":spec.mime.startsWith("audio/")?"audio":spec.format==="Dataset"?"table":"text";
+ return {kind,mime:spec.mime,quick:["image","video","audio"].includes(kind),source:n.local?"local":"published"};
+}
 function partsFor(file,directory){
  const path=directory?file.webkitRelativePath:file.name;
  if(typeof path!=="string"||!path||path.length>2048||path.includes("\\")||/[\x00-\x1f]/.test(path))throw Error("Unsupported file path");
