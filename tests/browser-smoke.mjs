@@ -137,7 +137,7 @@ try{
  // Browser integration uses deterministic remote API fixtures, not a live-service dependency.
  await page.route("https://www.wikidata.org/w/api.php?**",async route=>{
   const u=new URL(route.request().url()),a=u.searchParams.get("action"),ids=u.searchParams.get("ids");
-  const payload=a==="wbsearchentities"?{search:[{id:"Q123",label:"Fixture external entity",description:"Fixture only"}]}:ids==="Q123"?{entities:{Q123:{id:"Q123",lastrevid:321,labels:{en:{value:"Fixture external entity"}},claims:{P31:[{id:"Q123$test",rank:"normal",mainsnak:{datavalue:{value:{id:"Q124"}}}}]}}}}:{entities:{Q124:{labels:{en:{value:"Fixture neighbor"}}},P31:{labels:{en:{value:"instance of"}}}}};
+  const payload=a==="wbsearchentities"?{search:[{id:"Q123",label:"Fixture external entity",description:"Fixture only"},...(u.searchParams.get("search")==="collection fixture"?[{id:"Q125",label:"Second fixture entity",description:"Fixture only"}]:[])]}:ids==="Q123"?{entities:{Q123:{id:"Q123",lastrevid:321,labels:{en:{value:"Fixture external entity"}},claims:{P31:[{id:"Q123$test",rank:"normal",mainsnak:{datavalue:{value:{id:"Q124"}}}}]}}}}:{entities:{Q124:{labels:{en:{value:"Fixture neighbor"}}},P31:{labels:{en:{value:"instance of"}}}}};
   await route.fulfill({json:payload,headers:{"access-control-allow-origin":"*","access-control-allow-headers":"Api-User-Agent"}})
  });
  // Graph operation uses the same public provider controls, without automatic ingestion.
@@ -146,6 +146,18 @@ try{
  await graphOperation.getByText("Select public providers",{exact:true}).click();
  await graphOperation.getByLabel("Wikipedia (English)",{exact:true}).uncheck();
  await graphOperation.getByLabel("D&D 5e SRD (2014)",{exact:true}).uncheck();
+ await graphOperation.getByRole("searchbox",{name:"External search"}).fill("collection fixture");
+ await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
+ await graphOperation.getByRole("button",{name:"Explore all results on canvas (2)",exact:true}).click();
+ const operationNode=page.getByRole("button",{name:"Search operation: collection fixture",exact:true});
+ await operationNode.waitFor();assert.equal(await page.locator(".operation-membership[data-result-member]").count(),2);
+ assert.equal(await page.locator('[data-node="external:wikidata:Q125"]').count(),1);
+ assert.equal(await page.locator(".graph-edge").count(),0);
+ await operationNode.focus();await page.keyboard.press("Enter");await graphOperation.waitFor();assert.equal(await graphOperation.getByRole("searchbox",{name:"External search"}).inputValue(),"collection fixture");
+ // Reset the graph so the existing single-candidate ingestion regression remains independent.
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await page.getByRole("button",{name:"Nexus",exact:true}).first().click();assert.equal(await operationNode.count(),0);
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
  await graphOperation.getByRole("searchbox",{name:"External search"}).fill("fixture");
  await graphOperation.getByRole("button",{name:"Search selected providers",exact:true}).click();
  await graphOperation.getByText("Fixture external entity",{exact:true}).waitFor();assert.equal(await page.locator('[data-node="external:wikidata:Q123"]').count(),0);

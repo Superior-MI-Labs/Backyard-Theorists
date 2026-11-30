@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
-import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters} from "../site/commands.mjs";
+import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters,discoveryCollection} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
 import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
@@ -193,4 +193,10 @@ test("public discovery candidates share typed parameters without implicit ingest
  await assert.rejects(searchCandidates({provider:"wikidata",query:"x".repeat(121)},{providers:["wikidata"],search}),/not authorized/);
  const controller=new AbortController();controller.abort();await assert.rejects(searchCandidates({provider:"wikidata",query:"fixture"},{providers:["wikidata"],signal:controller.signal,search}),/cancelled/);
  assert.equal(calls.length,1);
+});
+
+test("discovery collections preserve existing public resource identities and cap adoption",()=>{
+ const {b}=fixture(),nodes=Array.from({length:45},(_,i)=>({...external,id:"external:wikidata:Q"+(i+1),key:"Q"+(i+1)}));
+ const results=[{provider:"wikidata",nodes:[nodes[0],nodes[0],{...nodes[1],visibility:"session-private"},b.nodes[1],...nodes]},{provider:"wikipedia",error:"Unavailable",nodes:[external]}];
+ assert.equal(discoveryCollection(results).length,36);assert.equal(discoveryCollection(results)[0],nodes[0]);assert.equal(discoveryCollection(results,{provider:"wikipedia"}).length,0);assert.deepEqual(discoveryCollection(results,{limit:2}).map(n=>n.id),[nodes[0].id,nodes[1].id]);
 });

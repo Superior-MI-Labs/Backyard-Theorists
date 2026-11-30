@@ -60,6 +60,19 @@ export async function searchCandidates(args,{providers=[],signal,search=searchPr
  if(!Array.isArray(hits))throw Error("Invalid provider result");
  return hits.filter(n=>publicNode(n)&&n.external&&n.type==="external"&&parseExternal(n.id)?.provider===provider&&n.provider===provider&&parseExternal(n.id)?.key===n.key).slice(0,12);
 }
+export function discoveryCollection(results,{provider=null,limit=36}={}){
+ const byId=new Map();
+ for(const r of results||[]){
+  if(r.error||(provider!==null&&r.provider!==provider)||!Object.hasOwn(PROVIDERS,r.provider)||PROVIDERS[r.provider].searchable===false)continue;
+  for(const n of r.nodes||[]){
+   const p=parseExternal(n.id);
+   if(!publicNode(n)||!n.external||n.type!=="external"||p?.provider!==r.provider||n.provider!==r.provider||p.key!==n.key)continue;
+   if(!byId.has(n.id))byId.set(n.id,n);
+   if(byId.size>=Math.max(1,Math.min(36,limit)))return [...byId.values()];
+  }
+ }
+ return [...byId.values()];
+}
 // Optional session-bound public discovery. No unrestricted URL tool or private query source.
 export function discoveryTools(providers=[]){
  const parameters=discoveryParameters(providers),allowed=parameters.properties.provider.enum;
