@@ -543,7 +543,7 @@ async function indexFile(n){
  if(n.contentIndexed){drillResource(n);return}
  indexBusy.add(n.id);$("status").textContent="Indexing selected text locally…";const original=state;
  try{const result=await extractContent(localHandle(n),n);if(graph.nodes.get(n.id)!==n)return;
- const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=(items.length?items.length+" sections indexed":"No extractable text found; scanned pages require OCR")+(result.truncated?" · partial index":"")+". Search their content locally or drill into the document."}}
+ const items=graph.ingestSections(n.id,result);if(state===original){render();$("status").textContent=(items.length?items.length+" sections indexed":(n.format==="PDF"?"No extractable text found; scanned pages may require OCR":"No supported text found in the selected document parts"))+(result.truncated?" · partial index":"")+". Search their content locally or drill into the document."}}
  catch(e){if(state===original)$("status").textContent=e.message}
  finally{indexBusy.delete(n.id);if(state===original)renderDetails()}
 }
@@ -570,7 +570,9 @@ function loadRemembered(record,file){
 }
 async function renderRemembered(container){
  const status=el("p","","muted");container.append(status);
- const report=async fn=>{try{await fn();if(container.isConnected&&state.view==="local")renderLocal()}catch(e){if(container.isConnected)status.textContent=e.message}};
+ let busy=false;
+ const report=async fn=>{if(busy)return;busy=true;const controls=[...container.querySelectorAll("button,input")];for(const c of controls)c.disabled=true;
+ try{await fn();if(container.isConnected&&state.view==="local")renderLocal()}catch(e){if(container.isConnected)status.textContent=e.message}finally{busy=false;for(const c of controls)c.disabled=false}};
  const picker=el("input");picker.type="file";picker.hidden=true;picker.setAttribute("aria-label","Remember local file reference");
  picker.onchange=()=>{const file=picker.files?.[0];if(file)report(async()=>{const record=await rememberFile(file);loadRemembered(record,file)});picker.value=""};
  container.append(button("Remember file version",()=>picker.click()),picker);

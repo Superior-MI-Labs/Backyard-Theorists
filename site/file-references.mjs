@@ -9,7 +9,7 @@ export async function fingerprint(file){
  const hash=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
 }
-const valid=v=>v&&UUID.test(v.id)&&typeof v.digest==="string"&&/^[a-f0-9]{64}$/.test(v.digest)&&Number.isSafeInteger(v.size)&&v.size>=0&&v.size<=MAX_FINGERPRINT_BYTES;
+const valid=v=>v&&typeof v.id==="string"&&UUID.test(v.id)&&typeof v.digest==="string"&&/^[a-f0-9]{64}$/.test(v.digest)&&Number.isSafeInteger(v.size)&&v.size>=0&&v.size<=MAX_FINGERPRINT_BYTES;
 function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Reference storage is blocked"))})}
 async function transaction(mode,fn){
  const db=await open();try{return await new Promise((resolve,reject)=>{
