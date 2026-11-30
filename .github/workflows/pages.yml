@@ -33,6 +33,8 @@ jobs:
         run: node tests/office-browser.mjs
       - name: Website and repository browser qualification
         run: node tests/web-browser.mjs
+      - name: Private connector snapshot browser qualification
+        run: node tests/connector-browser.mjs
       - name: Live external provider compatibility
         continue-on-error: true
         timeout-minutes: 2

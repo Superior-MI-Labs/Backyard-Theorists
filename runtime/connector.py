@@ -18,7 +18,8 @@ LIMITS = {"gmail": 20, "drive": 60}
 MAX_RESPONSE = 1024 * 1024
 MAX_SNAPSHOT = 256 * 1024
 def bounded(value, limit=500):
-    return "".join(c if c >= " " and c != "\x7f" else " " for c in str(value or ""))[:limit]
+    clean = "".join(c if c >= " " and c != "\x7f" else " " for c in str(value or ""))
+    return clean.encode("utf-16-le", errors="replace")[:limit * 2].decode("utf-16-le", errors="ignore")
 def identifier(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", value):
         raise ValueError("Invalid provider identifier")
@@ -80,7 +81,7 @@ def snapshot(provider, get, limit=None):
             progress = False
             for fid, f in list(remaining.items()):
                 parents = f.get("parents") or []
-                parent = parents[0] if parents else None
+                parent = identifier(parents[0]) if parents else None
                 if parent in remaining:
                     continue
                 parent_index = placed.get(parent)
@@ -134,6 +135,8 @@ def main():
     parser.add_argument("--output", required=True, help="New private JSON file outside repository")
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
+    if args.limit is not None and not 1 <= args.limit <= LIMITS[args.provider]:
+        raise ValueError("Limit outside allowed range")
     client, output = local_path(args.client), local_path(args.output)
     if output.exists():
         raise ValueError("Output must be a new file")
@@ -159,7 +162,7 @@ def main():
         if not account:
             raise ValueError("Account identity unavailable")
         print("Selected account: " + bounded(account, 254))
-        print("Read limited metadata only; no messages/bodies, attachments, file contents or account writes.")
+        print("Read limited metadata only; no message bodies, attachments, file contents or account writes.")
         if input("Type READ to authorize retrieval for this account: ") != "READ":
             return
         data = snapshot(args.provider, get, args.limit)
