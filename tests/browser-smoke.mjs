@@ -124,6 +124,21 @@ try{
  await ex.locator("circle").nth(1).click({button:"right"});
  await page.getByRole("menuitem",{name:"Hide from canvas",exact:true}).click();
  assert.equal(await ex.count(),0);await page.getByRole("button",{name:"Restore hidden",exact:true}).click();await ex.waitFor();
+ // Preserve citation and canvas state across reload, including explicit remote restoration.
+ await ex.locator("circle").nth(1).click();
+ await page.getByRole("button",{name:"Collect citation",exact:true}).click();
+ const savedPos=await ex.getAttribute("transform");
+ await page.getByRole("button",{name:"Save canvas",exact:true}).click();
+ await page.getByRole("textbox",{name:"Canvas name"}).fill("Fixture research canvas");
+ await page.getByRole("button",{name:"Save current canvas",exact:true}).click();
+ assert.ok((await page.locator("#content").innerText()).includes("Fixture research canvas"));
+ assert.ok((await page.locator("#content").innerText()).includes("https://www.wikidata.org/wiki/Q123"));
+ await page.reload();await page.getByRole("button",{name:"Load canvas",exact:true}).waitFor();
+ assert.ok((await page.locator("#content").innerText()).includes("Fixture research canvas"));
+ const recovery=page.getByRole("button",{name:"Retrieve missing public references (up to 10)",exact:true});
+ await recovery.click();await recovery.waitFor({state:"detached"});
+ await page.getByRole("button",{name:"Load canvas",exact:true}).click();await ex.waitFor();
+ assert.equal(await ex.getAttribute("transform"),savedPos);
  await page.getByRole("button",{name:"Home",exact:true}).click();
  await page.screenshot({path:"nexus-desktop.png"});
  await page.setViewportSize({width:390,height:844});await page.reload();await page.locator(".graph-node").first().waitFor();

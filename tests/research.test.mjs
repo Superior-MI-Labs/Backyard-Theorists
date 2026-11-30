@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,safeSourceUrl} from "../site/research.mjs";
+test("v1 notebook migrates without losing notes or pins",()=>{
+ const v=decodeResearch(JSON.stringify({format:"backyard-research-v1",pins:["work:urrt"],notes:"Existing notes"}));
+ assert.deepEqual(v.pins,["work:urrt"]);assert.equal(v.notes,"Existing notes");assert.deepEqual(v.citations,[]);assert.deepEqual(v.canvases,[]);
+});
+test("named canvas persists positions, camera and identities, not provider payloads",()=>{
+ const id="external:wikidata:Q1",state={visible:["work:urrt",id],focus:id,selected:id,expanded:[id],positions:[[id,{x:10,y:15}]],camera:[0,0,500,400],query:"coherence",collection:"external",remoteData:{secret:"not retained"}};
+ const local=saveCanvas(normalizeResearch({}),"Investigation",state,"2026-11-29T00:00:00Z");
+ const restored=decodeResearch(JSON.stringify({format:"nexus-research-v2",...local}));
+ assert.deepEqual(restored.canvases[0].state.positions,state.positions);assert.deepEqual(restored.canvases[0].state.camera,state.camera);assert.equal(restored.canvases[0].state.focus,id);
+ assert.ok(!JSON.stringify(restored).includes("not retained"));assert.deepEqual(missingExternal(restored.canvases[0].state,k=>k==="work:urrt"),[id]);assert.deepEqual(missingExternal(restored.canvases[0].state,()=>true),[]);
+ assert.equal(saveCanvas(local,"Investigation",{visible:[]}).canvases.length,1);
+});
+test("citation deduplication retains edition and locator distinctions, rejects unsafe import",()=>{
+ const c={id:"external:crossref:10.1234/fixture",title:"Paper",url:"https://doi.org/10.1234/fixture",credit:"Researcher",revision:"1",locator:"p. 2",retrieved:"2026-11-29T00:00:00Z"};
+ let local=addCitation(normalizeResearch({}),c);local=addCitation(local,c);assert.equal(local.citations.length,1);
+ local=addCitation(local,{...c,revision:"2"});assert.equal(local.citations.length,2);assert.ok(citationText(local.citations[0]).includes("Revision/edition: 2"));
+ assert.throws(()=>addCitation(local,{...c,url:"javascript:alert(1)"}));assert.equal(safeSourceUrl("https://user:pass@example.org/"),"");
+ assert.throws(()=>decodeResearch('{"format":"unexpected","notes":"x","pins":[]}'));
+ assert.equal(canvasState({camera:[0,0,-1,10],positions:[["work:x",{x:1e10,y:0}]],visible:["external:wikidata:bad"]}).camera,null);
+ assert.deepEqual(canvasState({positions:[["work:x",{x:1e10,y:0}]]}).positions,[]);
+});

@@ -17,7 +17,7 @@ export function canvasState(v={}){
  const camera=Array.isArray(v.camera)&&v.camera.length===4&&v.camera.every(finite)&&v.camera[2]>0&&v.camera[3]>0?v.camera.slice():null;
  return {view:"graph",focus:id(v.focus)?v.focus:null,selected:id(v.selected)?v.selected:null,edge:null,tab:null,compare:null,
  visible:ids(v.visible),expanded:ids(v.expanded),preview:id(v.preview)?v.preview:null,trail:ids(v.trail),positions,
- multi:ids(v.multi),hidden:ids(v.hidden),hiddenEdges:[],spotlight:v.spotlight===true,query:string(v.query,120),category:string(v.category,80),
+ multi:ids(v.multi),hidden:ids(v.hidden),hiddenEdges:Array.isArray(v.hiddenEdges)?[...new Set(v.hiddenEdges.filter(x=>typeof x==="string"&&x.length<=4000))].slice(0,2000):[],spotlight:v.spotlight===true,query:string(v.query,120),category:string(v.category,80),
  collection:choice(v.collection,["","submission","foundation","external"],""),type:string(v.type,40),
  origin:choice(v.origin,["","explicit","structural","discovered","external"],""),lens:string(v.lens,40)||"Explorer",historical:v.historical!==false,isolate:v.isolate===true,camera};
 }

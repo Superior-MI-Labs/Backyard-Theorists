@@ -381,7 +381,7 @@ async function recoverCanvas(c,feedback){
  for(const id of missing){try{graph.ingest(await expandProvider(id));ok++}catch{failed++}}
  if(state!==original||!feedback.isConnected)return;
  feedback.textContent=ok+" retrieved · "+failed+" unavailable. Load canvas to inspect available nodes.";
- if(ok)renderNotes();
+ if(ok){renderNotes();$("status").textContent=ok+" retrieved · "+failed+" unavailable. Load saved canvas to continue."}
 }
 function renderNotes(){
  const s=sheet("Research workspace","Private browser-local notes, citations and saved canvases. Nothing is submitted automatically.");
