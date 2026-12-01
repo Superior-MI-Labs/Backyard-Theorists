@@ -239,3 +239,23 @@ test("YouTube aliases share a video identity and retrieval exposes only provider
   await assert.rejects(expandProvider("external:youtube:BBBBBBBBBBB"),/404/);
  }finally{globalThis.fetch=original}
 });
+
+test("retrieved public file references become inert bounded link nodes with revision and offset",async()=>{
+ const rev="a".repeat(40),id="external:github:file/fixture/repository/"+rev+"/references.md";
+ const body="See https://example.org/reference and 10.1234/example.\nhttps://example.org/reference\nhttps://example.org/?token=secret\nhttps://127.0.0.1/private\nhttps://example.org/page#private\n";
+ const original=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,options)=>{
+  const u=new URL(url);calls.push(u);
+  if(u.pathname.endsWith("/contents/references.md"))return response({type:"file",path:"references.md",size:body.length,sha:"d".repeat(40),encoding:"base64",content:btoa(body)});
+  return original(url,options)
+ };
+ try{
+  const b=await expandProvider(id);
+  assert.equal(b.root,id);assert.equal(b.nodes[0].previewText,body);assert.equal(b.edges.length,2);
+  assert.ok(b.nodes.slice(1).every(n=>n.provider==="web-link"));
+  assert.ok(b.nodes.some(n=>n.url==="https://example.org/reference"));assert.ok(b.nodes.some(n=>n.url==="https://doi.org/10.1234/example"));
+  assert.ok(b.edges.every(e=>e.predicate==="Literal reference in retrieved file"&&e.revision===rev&&e.source===providerSource(b.nodes[0])&&Number.isSafeInteger(e.referenceOffset)));
+  assert.ok(!JSON.stringify(b.edges).includes("token=secret"));assert.ok(calls.every(u=>u.origin==="https://api.github.com"));
+  const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(b);assert.equal(graph.neighbors(id).length,2);
+ }finally{globalThis.fetch=original}
+});
