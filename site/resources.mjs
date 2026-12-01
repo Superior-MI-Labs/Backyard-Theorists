@@ -16,6 +16,9 @@ export function resourcePresentation(n){
  if(n.external&&n.resourceKind==="repository")return {label:"Repository",icon:"repository"};
  if(n.external&&n.resourceKind==="directory")return {label:"Directory",icon:"folder"};
  if(n.external&&n.resourceKind==="video")return {label:"Video",icon:"film"};
+ if(n.external&&n.resourceKind==="episode")return {label:"Episode",icon:"film"};
+ if(n.external&&n.resourceKind==="series")return {label:"Series",icon:"film"};
+ if(n.external&&n.resourceKind==="season")return {label:"Season",icon:"folder"};
  if(n.external&&n.resourceKind==="channel")return {label:"Channel",icon:"user"};
  if(n.external&&n.resourceKind==="webpage")return {label:"Website",icon:"globe"};
  if(!["material","local-file"].includes(n.type)&&!(n.external&&n.resourceKind==="file"))return null;
