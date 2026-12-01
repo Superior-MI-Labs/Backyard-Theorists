@@ -5,7 +5,7 @@ import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters,discoveryCollection} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
-import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent,publicInvestigationSelection,contextualInvestigationIdeas} from "../site/investigation.mjs";
+import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent,publicInvestigationSelection,contextualInvestigationIdeas,contextualPreparation} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
 function fixture(){
@@ -272,4 +272,23 @@ test("provider coverage distinguishes unexpanded resources from bounded retrieva
  assert.equal(c.execute("nexus_connections",{id}).coverage.state,"bounded-result");assert.equal(c.execute("nexus_connections",{id}).coverage.returnedLinks,0);
  assert.equal(inspectionCurrent(g,current),false);
  const canonical=c.execute("nexus_inspect",{id:"urrt-archive-01"}).node;assert.equal(canonical.coverage,undefined);assert.equal(canonical.providerMetadata,undefined);
+});
+
+test("source preparation offers retrieval only for explicitly selected unexpanded public sources",()=>{
+ const {g,b}=fixture(),id="external:youtube:M7lc1UVf-VE",linkUrl="https://example.org/source",linkId="external:web-link:"+encodeURIComponent(linkUrl);
+ const video={id,type:"external",external:true,provider:"youtube",key:"M7lc1UVf-VE",resourceKind:"video",label:"Video",url:"https://www.youtube.com/watch?v=M7lc1UVf-VE"};
+ const link={id:linkId,type:"external",external:true,provider:"web-link",key:encodeURIComponent(linkUrl),label:"Source",url:linkUrl};
+ g.ingest({nodes:[video,link],edges:[]});
+ const before=JSON.stringify([...g.nodes,...g.edges]);
+ assert.equal(contextualPreparation(g,[id])[0].action,"retrieve");
+ assert.equal(contextualPreparation(g,[linkId])[0].action,null);
+ assert.deepEqual(contextualPreparation(g,[id,b.root]),[]);
+ assert.deepEqual(contextualPreparation(g,["urrt-archive-01"]),[]);
+ assert.equal(JSON.stringify([...g.nodes,...g.edges]),before);
+ g.ingest({root:id,nodes:[video],edges:[],truncated:true});
+ assert.equal(contextualPreparation(g,[id])[0].state,"provider-partial");
+ assert.equal(contextualPreparation(g,[id])[0].action,null);
+ g.ingest({root:id,nodes:[video],edges:[],truncated:false});
+ assert.equal(contextualPreparation(g,[id])[0].state,"bounded-result");
+ assert.equal(contextualPreparation(g,[id])[0].action,null);
 });
