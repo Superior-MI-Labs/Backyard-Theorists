@@ -27,6 +27,28 @@ try{
  await page.getByRole("button",{name:"Local files",exact:true}).first().click();
  await page.getByRole("button",{name:"Remove collection",exact:true}).click();
  assert.equal(await page.getByRole("button",{name:"Explore collection",exact:true}).count(),0);
+ // User-pasted selections enter the same private graph and text viewer.
+ await page.getByText("Capture selected text",{exact:true}).click();
+ await page.getByRole("textbox",{name:"Selected text source label"}).fill("PRIVATE_CAPTURE_TITLE");
+ await page.getByRole("textbox",{name:"Selected source text"}).fill("# Example\nPRIVATE_CAPTURE_BODY <script>window.__captureExecuted=true</script>");
+ await page.getByRole("button",{name:"Add private text capture",exact:true}).click();
+ await page.getByRole("button",{name:"Explore collection",exact:true}).click();
+ const selection=page.locator('.graph-node[aria-label="Private file: Selection.txt"]');await selection.waitFor();
+ await page.getByRole("button",{name:"Fit",exact:true}).click();await selection.locator("circle").nth(1).click();
+ const details=page.locator("#details");
+ assert.equal(await details.getByRole("button",{name:"Discover related knowledge",exact:true}).count(),0);
+ await details.getByRole("button",{name:"Index text content",exact:true}).click();
+ await details.getByRole("button",{name:"Explore document sections",exact:true}).click();
+ const section=page.locator('.graph-node[aria-label="Private section: Example"]');await section.waitFor();
+ await page.getByRole("button",{name:"Fit",exact:true}).click();await section.locator("circle").nth(1).click();
+ await details.getByRole("button",{name:"Open details",exact:true}).click();
+ assert.ok((await page.locator("#content").innerText()).includes("PRIVATE_CAPTURE_BODY"));
+ assert.equal(await page.evaluate(()=>window.__captureExecuted),undefined);
+ const persisted=await page.evaluate(()=>JSON.stringify({history:history.state,storage:Object.entries(localStorage),url:location.href}));
+ assert.ok(!persisted.includes("PRIVATE_CAPTURE_TITLE")&&!persisted.includes("PRIVATE_CAPTURE_BODY"));
+ await page.getByRole("button",{name:"Local files",exact:true}).first().click();
+ await page.getByRole("button",{name:"Remove collection",exact:true}).click();
+ assert.equal(await page.getByRole("button",{name:"Explore collection",exact:true}).count(),0);
  assert.deepEqual(remote,[]);
  console.log("Private connector snapshot browser qualification passed");
 }finally{await browser?.close();server.kill()}

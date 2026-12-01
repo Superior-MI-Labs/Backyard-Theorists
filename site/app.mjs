@@ -1,7 +1,7 @@
 import {derivedKind,readDerived} from "./derived-content.mjs";
-import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
+import {CONTENT_BYTES,canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
-import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets,resourcePresentation} from "./resources.mjs";
+import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets,resourcePresentation,selectedTextCollection} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
 import {publicNode,privateScope,searchCandidates,discoveryParameters,discoveryCollection,createCommands} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
@@ -1017,6 +1017,20 @@ function renderPrivateRun(parent){
  if(p.result?.finding)panel.append(heading("Unreviewed private finding"),el("p",p.result.finding),el("pre",JSON.stringify(p.result.sources,null,2),"text-preview"));
  parent.append(panel)
 }
+function appendSelectedTextCapture(parent){
+ if(!connectorImportEnabled())return;
+ const panel=el("details"),form=el("form"),label=el("input"),body=el("textarea"),status=el("p","","muted");
+ panel.append(el("summary","Capture selected text"),note("Paste content you have explicitly selected. This creates a session-private text resource with a user-supplied source label, not verified browser metadata. No clipboard access, site requests or automatic indexing."));
+ label.required=true;label.maxLength=180;label.placeholder="Source label (e.g. article title)";label.setAttribute("aria-label","Selected text source label");label.autocomplete="off";
+ body.required=true;body.maxLength=CONTENT_BYTES;body.placeholder="Paste selected text here";body.setAttribute("aria-label","Selected source text");body.autocomplete="off";body.spellcheck=false;
+ const submit=el("button","Add private text capture","primary");submit.type="submit";status.setAttribute("role","status");
+ form.append(label,body,submit,status);form.onsubmit=e=>{
+  e.preventDefault();if(!panel.isConnected||state.view!=="local"||!connectorImportEnabled())return;
+  try{const batch=selectedTextCollection(label.value,body.value);graph.ingestLocal(batch);localSets.set(batch.collection,batch);body.value="";label.value="";renderLocal();$("status").textContent="Private text capture added. Index or preview it explicitly."}
+  catch(err){status.textContent=err.message}
+ };
+ panel.append(form);parent.append(panel);
+}
 function renderLocal(){
  const s=sheet("Local files","Explore explicitly selected files and folders as private session nodes.");
  s.append(note("Files and relative directory names remain in this browser session by default. Explicit local AI analysis sends selected content only to your configured local daemon. Private resources are not included in saved research exports. Reloading clears file access. Empty folders are not exposed by the browser directory picker."));
@@ -1026,6 +1040,7 @@ function renderLocal(){
   input.onchange=()=>{try{const batch=localCollection(input.files,{directory});graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent=batch.nodes.length+" private resource nodes added."}catch(e){$("status").textContent=e.message}finally{input.value=""}};
   s.append(button(directory?"Choose folder":"Choose files",()=>input.click()),input);
  }
+ appendSelectedTextCapture(s);
  const connector=el("div");connector.append(heading("Private account metadata"),note("Import explicitly exported Gmail or Drive metadata, or pair with a locally authorized companion to refresh metadata. OAuth credentials remain outside the browser. Use a loopback-hosted Nexus instance; do not upload private snapshots to public hosting."));
  if(connectorImportEnabled()){const input=el("input");input.type="file";input.accept=".json,application/json";input.hidden=true;input.setAttribute("aria-label","Import private metadata snapshot");
  input.onchange=async()=>{const file=input.files?.[0];input.value="";if(!file)return;const original=state;try{const batch=await readSnapshot(file);if(state!==original)return;graph.ingestLocal(batch);localSets.set(batch.collection,batch);renderLocal();$("status").textContent="Private metadata imported: "+batch.nodes.length+" nodes."}catch(e){if(state===original)$("status").textContent=e.message}};
