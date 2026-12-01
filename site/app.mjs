@@ -1,5 +1,5 @@
 import {derivedKind,readDerived} from "./derived-content.mjs";
-import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
+import {CONTENT_BYTES,canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
 import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets,resourcePresentation,selectedTextCollection} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
@@ -1022,7 +1022,7 @@ function appendSelectedTextCapture(parent){
  const panel=el("details"),form=el("form"),label=el("input"),body=el("textarea"),status=el("p","","muted");
  panel.append(el("summary","Capture selected text"),note("Paste content you have explicitly selected. This creates a session-private text resource with a user-supplied source label, not verified browser metadata. No clipboard access, site requests or automatic indexing."));
  label.required=true;label.maxLength=180;label.placeholder="Source label (e.g. article title)";label.setAttribute("aria-label","Selected text source label");label.autocomplete="off";
- body.required=true;body.maxLength=131072;body.placeholder="Paste selected text here";body.setAttribute("aria-label","Selected source text");body.autocomplete="off";body.spellcheck=false;
+ body.required=true;body.maxLength=CONTENT_BYTES;body.placeholder="Paste selected text here";body.setAttribute("aria-label","Selected source text");body.autocomplete="off";body.spellcheck=false;
  const submit=el("button","Add private text capture","primary");submit.type="submit";status.setAttribute("role","status");
  form.append(label,body,submit,status);form.onsubmit=e=>{
   e.preventDefault();if(!panel.isConnected||state.view!=="local"||!connectorImportEnabled())return;
