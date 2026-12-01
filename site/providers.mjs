@@ -149,7 +149,21 @@ export function youtubeEmbed(n){
 function youtubeAuthor(value){
  try{const u=new URL(value);if(![youtube,"https://youtube.com"].includes(u.origin)||u.username||u.password||u.search||u.hash||!/^\/(?:channel\/UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9_.-]{1,100}|(?:user|c)\/[A-Za-z0-9_.-]{1,100})\/?$/.test(u.pathname))return null;return youtube+u.pathname.replace(/\/$/,"")}catch{return null}
 }
-const webNode=url=>item("web-link",encodeURIComponent(url),new URL(url).hostname+new URL(url).pathname,"External HTTPS link; page not retrieved",{resourceKind:"webpage"});
+function webNode(url){
+ const channel=youtubeAuthor(url),u=new URL(url);
+ return item("web-link",encodeURIComponent(url),u.hostname+u.pathname,channel?"YouTube channel locator; channel contents not retrieved":"External HTTPS link; page not retrieved",{resourceKind:channel?"channel":"webpage"});
+}
+// Identify a video from a strict locator without fetching it or normalizing arbitrary query values.
+// Generic references continue to use the credential/query/fragment-free public URL policy.
+function publicReferenceNode(value){
+ try{
+  const u=new URL(value);
+  if(!u.username&&!u.password&&!u.port&&[...u.searchParams.keys()].every(k=>k==="v")){
+   const video=youtubeVideo(u);if(video)return youtubeNode(video)
+  }
+ }catch{}
+ const url=webUrl(value);return url&&webKey(encodeURIComponent(url))?webNode(url):null;
+}
 export async function resolvePublicUrl(value){
  // Only explicit public URL entry; no arbitrary HTTP requests, URL forwarding or credential access.
  const raw=String(value||"").trim();let u;try{u=new URL(raw)}catch{throw Error("Enter a public HTTPS URL")}
@@ -390,11 +404,10 @@ export async function expandProvider(id){
     // If the excerpt cuts a token at the boundary, do not create a possibly wrong destination.
     if(root.previewPartial&&!/\s|[<>"\x60]/.test(root.previewText.slice(ref.offset+ref.value.length))){omitted=true;continue}
     const candidate=doi(ref.value)?("https://doi.org/"+ref.value):ref.value;
-    const url=webUrl(candidate);if(!url||!webKey(encodeURIComponent(url))||url===providerSource(root))continue;
-    if(seen.has(url))continue;
+    const n=publicReferenceNode(candidate);if(!n||n.id===id||n.url===providerSource(root))continue;
+    if(seen.has(n.id))continue;
     if(edges.length>=MAX_NEIGHBORS){omitted=true;break}
-    seen.add(url);
-    const n=webNode(url);
+    seen.add(n.id);
     nodes.push(n);edges.push(link(id,n.id,"Literal reference in retrieved file",providerSource(root),{revision:root.revision,referenceOffset:ref.offset,referenceKind:"literal-mention"}));
    }
    return {root:id,nodes,edges,truncated:!root.previewText||root.previewPartial===true||refs.length>=24||omitted}
@@ -411,7 +424,7 @@ export async function expandProvider(id){
   root.properties=[{property:"Video ID",value:key},{property:"Creator (provider-reported)",value:text(data.author_name,180)}];
   const author=youtubeAuthor(data.author_url);
   if(author&&webKey(encodeURIComponent(author))){
-   const n=webNode(author);n.label=text(data.author_name,180)||n.label;n.resourceKind="channel";n.description="Creator URL reported by YouTube oEmbed; channel contents not retrieved";nodes.push(n);
+   const n=webNode(author);n.label=text(data.author_name,180)||n.label;n.description="Creator URL reported by YouTube oEmbed; channel contents not retrieved";n.properties=[{property:"Reported creator name (video metadata)",value:text(data.author_name,180)}];nodes.push(n);
    edges.push(link(id,n.id,"Creator link reported by YouTube",root.url))
   }
   return {root:id,nodes,edges,truncated:true}
