@@ -292,7 +292,7 @@ function appendYouTubePlayer(parent,n){
  panel.append(note("Loading the official player contacts YouTube. Playback is not automatic; if embedding is blocked, open the original source."),control,body);parent.append(panel);
 }
 function provenance(parent,n){
- if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));if(n.partialReason)parent.append(note(n.partialReason));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));if(n.metadataUpdated)info(parent,"Provider metadata updated",n.metadataUpdated);const a=anchor("View original source ↗",providerSource(n)||n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
+ if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));if(n.partialReason)parent.append(note(n.partialReason));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,n.provider==="youtube"&&!n.properties?"Locator added":"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));if(n.metadataUpdated)info(parent,"Provider metadata updated",n.metadataUpdated);const a=anchor("View original source ↗",providerSource(n)||n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
   if(PROVIDERS[n.provider].adapter==="mediawiki"){parent.append(el("small",PROVIDERS[n.provider].label+" contributors; preview shortened where applicable."),anchor("CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/"))}
   if(n.provider==="youtube")appendYouTubePlayer(parent,n);
   if(n.provider==="tvmaze")parent.append(anchor("TVmaze attribution and API terms","https://www.tvmaze.com/api"));
@@ -884,7 +884,7 @@ function publicUrlForm({compact=false}={}){
   catch(err){if(active())urlStatus.textContent=err.message}
   finally{urlSubmit.disabled=false;url.disabled=false}
  };
- const guidance="Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author, Europe PMC article, TVmaze API show/season, D&D 2014 API resource and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links.";
+ const guidance="Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author, Europe PMC article, TVmaze API show/season, D&D 2014 API resource and GitHub repository URLs resolve through registered APIs. YouTube video URLs are normalized to video IDs without a network request; metadata and playback are explicit. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links.";
  section.append(compact?el("h3","Explore a public URL"):heading("Explore a website or repository"),note(compact?"Enter a public URL to add it to this canvas. Unsupported sites remain link-only. Never enter private or token-bearing links.":guidance),urlForm);return section;
 }
 function renderDiscovery(){
