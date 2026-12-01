@@ -64,7 +64,7 @@ export const PROVIDERS={
  github:{label:"GitHub public repositories",license:"Repository-specific license; metadata and bounded source excerpts",scope:"Software · public repositories and versioned files",home:"https://github.com/",endpoint:github,adapter:"github",valid:repoKey,source:githubSource,revisionSource:(rev,key)=>key.startsWith("repo/")&&sha(rev)?githubSource(key)+"/tree/"+rev:githubSource(key)},
  youtube:{label:"YouTube",license:"Video and metadata rights remain with their respective owners; playback via official player",scope:"Public video locator and explicitly retrieved oEmbed metadata",home:youtube+"/",endpoint:youtube+"/oembed",adapter:"youtube",searchable:false,valid:videoId,source:key=>youtube+"/watch?v="+key},
  "web-link":{label:"Public web reference",license:"Linked site rights apply; no page content retrieved",scope:"Public HTTPS locator · link only",home:"https://www.wikimedia.org/",endpoint:wd,adapter:"link",searchable:false,valid:webKey,source:key=>decodeURIComponent(key)},
- tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows and seasons",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>"https://api.tvmaze.com/"+(key.startsWith("show/")?"shows/":"seasons/")+key.split("/")[1]}
+ tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows, seasons and episodes",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season|episode)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>tvmaze+"/"+key.split("/")[0]+"s/"+key.split("/")[1]}
 };
 export const externalId=(provider,key)=>"external:"+provider+":"+key;
 export function parseExternal(id){
@@ -128,7 +128,7 @@ const githubPathReference=(key)=>{const [kind,,,rev,...path]=key.split("/");retu
 async function taxonomyRecord(key){const v=await request(gbif+"/"+key);if(String(v.key)!==key)throw Error("Unexpected taxonomy identity");return v}
 async function libraryRecord(key){const v=await request(openlibrary+"/"+key+".json");if(String(v.key||"").replace(/^\//,"")!==key)throw Error("Unexpected catalog identity");return v}
 async function dndRecord(key){const v=await request(dnd+key);if(v.index!==key.split("/")[1])throw Error("Unexpected provider identity");return v}
-async function televisionRecord(key){const [kind,num]=key.split("/"),endpoint=tvmaze+"/"+(kind==="show"?"shows/":"seasons/")+num;const v=await request(endpoint);if(String(v.id)!==num)throw Error("Unexpected TVmaze identity");return {v,endpoint}}
+async function televisionRecord(key,{includeShow=false}={}){const endpoint=PROVIDERS.tvmaze.source(key),v=await request(endpoint+(includeShow?"?embed=show":""));if(String(v?.id)!==key.split("/")[1])throw Error("Unexpected TVmaze identity");return {v,endpoint}}
 async function literatureRecord(key){
   const [src,num]=key.split("/");
   const exact=n=>n?.source===src&&String(n.id)===num;
@@ -198,8 +198,8 @@ export async function resolvePublicUrl(value){
   // Resolve only exact provider-native IDs, not arbitrary API paths or user-supplied queries.
   const rules=/^\/api\/2014\/([a-z-]+\/[a-z0-9-]+)\/?$/.exec(u.pathname);
   if(u.origin===new URL(dnd).origin&&rules&&PROVIDERS.dnd5e.valid(rules[1]))return dndNode(rules[1].split("/")[0],await dndRecord(rules[1]));
-  const television=/^\/(shows|seasons)\/([1-9]\d*)\/?$/.exec(u.pathname);
-  if(u.origin===tvmaze&&television&&numericKey(television[2])){const kind=television[1]==="shows"?"show":"season",{v}=await televisionRecord(kind+"/"+television[2]);return tvNode(kind,v)}
+  const television=/^\/(shows|seasons|episodes)\/([1-9]\d*)\/?$/.exec(u.pathname);
+  if(u.origin===tvmaze&&television&&numericKey(television[2])){const kind=television[1].slice(0,-1),{v}=await televisionRecord(kind+"/"+television[2]);return tvNode(kind,v)}
   const article=/^\/article\/([A-Z]{2,5}\/[A-Za-z0-9][A-Za-z0-9._-]{0,100})\/?$/.exec(u.pathname);
   if(u.origin==="https://europepmc.org"&&article&&epmcKey(article[1])){const {match,searchOnly}=await literatureRecord(article[1]),n=epmcNode(match);if(searchOnly)n.partialReason="Exact article detail unavailable; displaying matching recent search metadata.";return n}
  }
@@ -209,7 +209,7 @@ export async function resolvePublicUrl(value){
 const wikiNode=(provider,p)=>item(provider,String(p.pageid),p.title,p.extract||"",{revision:p.lastrevid||null,qid:qid(p.pageprops?.wikibase_item)?p.pageprops.wikibase_item:null});
 const dndNode=(kind,v)=>item("dnd5e",kind+"/"+v.index,v.name,"2014 SRD "+kind,{scope:"D&D 5e · 2014 SRD 5.1 · "+kind,revision:"2014 SRD 5.1"});
 const crossrefNode=(v)=>{const key=String(v.DOI||"").toLowerCase();return item("crossref",key,v.title?.[0]||key,[v["container-title"]?.[0],v.published?.["date-parts"]?.[0]?.join("-"),v.type].filter(Boolean).join(" · "),{metadataUpdated:v.indexed?.["date-time"]||null,properties:[{property:"DOI",value:key},{property:"Authors",value:text((v.author||[]).slice(0,20).map(a=>a.name||[a.given,a.family].filter(Boolean).join(" ")).join("; "),600)},{property:"Publication type",value:text(v.type)},{property:"Publisher",value:text(v.publisher)},{property:"Cited by (provider count)",value:String(v["is-referenced-by-count"]??"Not supplied")}]})};
-const tvNode=(kind,v)=>item("tvmaze",kind+"/"+v.id,v.name||(kind==="season"?"Season "+v.number:"TV show "+v.id),[v.premiered||v.premiereDate,v.type,v.language].filter(Boolean).join(" · "),{properties:Object.entries({Type:v.type,Language:v.language,Genres:v.genres?.join(", "),Status:v.status,Premiere:v.premiered||v.premiereDate,Season:v.number,Ended:v.ended||v.endDate}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),200)}))});
+const tvNode=(kind,v)=>item("tvmaze",kind+"/"+v.id,v.name||(kind==="season"?"Season "+v.number:kind==="episode"?"Episode "+(v.number??v.id):"TV show "+v.id),[v.premiered||v.premiereDate||v.airdate,v.type,v.language].filter(Boolean).join(" · "),{resourceKind:kind==="show"?"series":kind,properties:Object.entries({Type:v.type,Language:v.language,Genres:v.genres?.join?.(", "),Status:v.status,Premiere:v.premiered||v.premiereDate,Season:kind==="episode"?v.season:kind==="season"?v.number:undefined,Episode:kind==="episode"?v.number:undefined,"Air date":v.airdate,"Runtime (minutes)":v.runtime,Ended:v.ended||v.endDate}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),200)}))});
 const gbifNode=v=>item("gbif",String(v.key),v.canonicalName||v.scientificName||v.name,[v.rank,v.taxonomicStatus].filter(Boolean).join(" · "),{properties:Object.entries({"Scientific name":v.scientificName,Rank:v.rank,"Taxonomic status":v.taxonomicStatus,"Checklist dataset":v.datasetKey,Kingdom:v.kingdom,Family:v.family}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),300)})),datasetKey:text(v.datasetKey,40)});
 const epmcNode=v=>item("europepmc",v.source+"/"+v.id,v.title||v.id,[v.journalTitle,v.pubYear].filter(Boolean).join(" · "),{properties:Object.entries({Authors:v.authorString,Journal:v.journalTitle,Year:v.pubYear,DOI:v.doi,"Publication type":v.pubType,"Cited by (provider count)":v.citedByCount}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),600)})),doi:doi(String(v.doi||"").toLowerCase())?v.doi.toLowerCase():null});
 const olNode=(key,v)=>item("openlibrary",key,v.title||v.name||key,[v.first_publish_year,v.author_name?.join(", ")].filter(Boolean).join(" · "),{revision:v.revision?String(v.revision):null,properties:Object.entries({Authors:v.author_name?.join(", "), "First publication year":v.first_publish_year,"Edition count":v.edition_count}).filter(([,v])=>v!=null).map(([property,value])=>({property,value:text(String(value),500)}))});
@@ -331,12 +331,32 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:(v.reference||[]).length>edges.length}
  }
  if(PROVIDERS[provider]?.adapter==="tvmaze"){
-  const [kind]=key.split("/"),{v,endpoint}=await televisionRecord(key);
+  const [kind]=key.split("/"),{v,endpoint}=await televisionRecord(key,{includeShow:kind==="episode"});
   const root=tvNode(kind,v),nodes=[root],edges=[];
-  if(kind==="show"){const all=await request(endpoint+"/seasons");for(const s of (Array.isArray(all)?all:[]).filter(s=>numericKey(String(s.id))).slice(0,MAX_NEIGHBORS)){const n=tvNode("season",s);nodes.push(n);edges.push(link(id,n.id,"Has season",root.url))}return {root:id,nodes,edges,truncated:all.length>edges.length}}
-  const show=/^https?:\/\/api\.tvmaze\.com\/shows\/([1-9]\d*)$/.exec(v._links?.show?.href||"");
-  if(show){const n=item("tvmaze","show/"+show[1],v._links.show.name||"Show "+show[1]);nodes.push(n);edges.push(link(id,n.id,"Season of",root.url))}
-  return {root:id,nodes,edges,truncated:false}
+  let partial=false;
+  const add=(n,predicate)=>{if(!nodes.some(x=>x.id===n.id)){nodes.push(n);edges.push(link(id,n.id,predicate,root.url))}};
+  if(kind==="season"){
+   const show=/^https?:\/\/api\.tvmaze\.com\/shows\/([1-9]\d*)$/.exec(v._links?.show?.href||"");
+   if(show&&numericKey(show[1]))add(item("tvmaze","show/"+show[1],v._links.show.name||"Show "+show[1],"Series locator",{resourceKind:"series"}),"Season of");
+   else partial=true;
+  }
+  if(kind==="episode"){
+   const show=v._embedded?.show;
+   if(numericKey(String(show?.id)))add(tvNode("show",show),"Episode of series");
+   else{partial=true;root.partialReason="Parent series metadata unavailable."}
+   return {root:id,nodes,edges,truncated:partial}
+  }
+  const childKind=kind==="show"?"season":"episode",predicate=kind==="show"?"Has season":"Has episode";
+  try{
+   const all=await request(endpoint+"/"+childKind+"s");
+   if(!Array.isArray(all))throw Error("Unexpected TVmaze collection");
+   for(const child of all){
+    if(edges.length>=MAX_NEIGHBORS){partial=true;break}
+    if(!numericKey(String(child?.id))||(kind==="season"&&Number.isInteger(v.number)&&child.season!==v.number)){partial=true;continue}
+    add(tvNode(childKind,child),predicate);
+   }
+  }catch{partial=true;root.partialReason=(kind==="show"?"Season":"Episode")+" list unavailable; retrieved metadata retained."}
+  return {root:id,nodes,edges,truncated:partial}
  }
  if(provider==="gbif"){
   const v=await taxonomyRecord(key);
