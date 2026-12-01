@@ -66,6 +66,12 @@ export const PROVIDERS={
  "web-link":{label:"Public web reference",license:"Linked site rights apply; no page content retrieved",scope:"Public HTTPS locator · link only",home:"https://www.wikimedia.org/",endpoint:wd,adapter:"link",searchable:false,valid:webKey,source:key=>decodeURIComponent(key)},
  tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows, seasons and episodes",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season|episode)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>tvmaze+"/"+key.split("/")[0]+"s/"+key.split("/")[1]}
 };
+// Provider support is distinct from a session's explicit permission to use it.
+export function providerOperations(id){
+ if(!Object.hasOwn(PROVIDERS,id))return [];
+ const p=PROVIDERS[id];
+ return [...(p.searchable!==false?["search"]:[]),...(p.adapter!=="link"?["retrieve"]:[])];
+}
 export const externalId=(provider,key)=>"external:"+provider+":"+key;
 export function parseExternal(id){
  const m=/^external:([^:]+):(.+)$/.exec(id||"");if(!m||!Object.hasOwn(PROVIDERS,m[1]))return null;
