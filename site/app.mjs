@@ -8,7 +8,7 @@ import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent,publicInvestigationSelection,contextualInvestigationIdeas} from "./investigation.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent,publicInvestigationSelection,contextualInvestigationIdeas,contextualPreparation} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl,youtubeEmbed} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -863,13 +863,26 @@ async function resolveLink(n){
  if(state===original){change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,resolved.id,...state.visible])].slice(0,LIMIT),selected:resolved.id,preview:resolved.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true});$("status").textContent="Public locator resolved to provider identity."}
  }catch(e){if(state===original)$("status").textContent="URL resolution failed: "+e.message}
 }
-async function retrieve(id){
- if(externalBusy.has(id))return;externalBusy.add(id);$("status").textContent="Retrieving provider relationships…";
- const original=state;
+async function retrieve(id,{preparation=false}={}){
+ if(externalBusy.has(id))return;
+ if(preparation&&(!investigationVisible()||investigation.controller||!contextualPreparation(graph,currentInvestigationIds()).some(v=>v.id===id&&v.action==="retrieve")))return;
+ const original=state,context=investigation.contextIds;
+ externalBusy.add(id);
+ if(preparation)renderInvestigation();
+ $("status").textContent="Retrieving provider relationships…";
  try{const b=await expandProvider(id);graph.ingest(b);externalBusy.delete(id);
-  // A late response may update the session cache, never hijack a different exploration.
-  if(state===original){const n=graph.nodes.get(id);if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({resultCollection:state.resultCollection,visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();$("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");}
- }catch(e){if(state===original)$("status").textContent="External retrieval failed: "+e.message}finally{externalBusy.delete(id)}
+  // A late response may update the public session cache, never hijack another exploration.
+  if(state===original&&(!preparation||(investigationVisible()&&investigation.contextIds===context))){
+   const n=graph.nodes.get(id);
+   if(preparation)render();
+   else if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({resultCollection:state.resultCollection,visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();
+   $("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");
+  }
+ }catch(e){if(state===original&&(!preparation||(investigationVisible()&&investigation.contextIds===context)))$("status").textContent="External retrieval failed: "+e.message}
+ finally{
+  externalBusy.delete(id);
+  if(preparation&&investigationVisible()&&!investigation.controller&&currentInvestigationIds().includes(id))renderInvestigation();
+ }
 }
 // Both discovery presentations share one explicit URL resolution and adoption path.
 function publicUrlForm({compact=false}={}){
@@ -1144,6 +1157,8 @@ function startFindingInvestigation(parentId,id,inline=false){
  if(inline&&state.view==="graph"){cancelDiscovery(false);graphOperation="investigate";renderGraph();$("graph-investigation-controls")?.querySelector("textarea")?.focus({preventScroll:true})}else change({view:"investigate"});
 }
 function investigationVisible(){return state.view==="investigate"||(state.view==="graph"&&graphOperation==="investigate"&&!!$("graph-investigation-controls")?.isConnected)}
+function currentInvestigationIds(){return investigation.contextIds.length?investigation.contextIds:investigation.contextId===null?[]:[investigation.contextId]}
+function contextPreparationBusy(){return currentInvestigationIds().some(id=>externalBusy.has(id))}
 function renderInvestigation(){
  if(!investigationVisible())return;
  const inline=state.view==="graph",s=inline?$("graph-investigation-controls"):sheet("Investigations","Bounded, traceable public knowledge exploration. No private files, account data, notes or proposals are available to the runner.");
@@ -1154,13 +1169,24 @@ function renderInvestigation(){
  if(investigation.parentId){const parent=local.findings.find(f=>f.id===investigation.parentId),block=el("div",null,"card");block.append(heading("Continuing a retained finding"),el("p",parent?.goal||"Parent finding unavailable"),el("p",parent?.finding||""),note("The earlier finding stays in this browser. Only your new question and selected public resource are used by the model. Reinspect the source before retaining a follow-up."));s.append(block)}
  if(investigation.contextId!==null){const ids=investigation.contextIds.length?investigation.contextIds:[investigation.contextId],block=el("div",null,"card");block.append(heading(ids.length>1?"Selected investigation resources":"Selected investigation resource"));for(const id of ids){const n=graph.nodes.get(id);block.append(el("p",publicNode(n)?n.label:"Resource unavailable"),el("small",id))}const clear=button("Clear resource context",()=>{investigation.parentId=null;investigation.contextId=null;investigation.contextIds=[];investigation.trace=[];investigation.result=null;renderInvestigation()});clear.disabled=!!investigation.controller;block.append(clear);s.append(block)}
  if(investigation.contextId!==null&&!investigation.controller&&!investigation.result&&!investigation.trace.length){
-  const ids=investigation.contextIds.length?investigation.contextIds:[investigation.contextId],ideas=contextualInvestigationIdeas(graph,ids);
+  const ids=currentInvestigationIds(),ideas=contextualInvestigationIdeas(graph,ids);
   if(ideas.length){
    const group=el("section",null,"card");group.setAttribute("aria-label","Suggested investigation questions");
    group.append(heading("Suggested questions"),el("small","Based on the current public resource context. Choose a question to edit; nothing runs until you start. Deterministic mode explores indexed relationships rather than answering analytical questions."));
    for(const idea of ideas){
     const row=el("div",null,"actions"),pick=button(idea.label,()=>{if(investigation.controller||!eligibleInvestigationSelection(ids))return;if(investigation.goal.trim()&&investigation.goal!==idea.question&&!confirm("Replace your current investigation question?"))return;investigation.goal=idea.question;goal.value=idea.question;goal.focus()});
     row.append(pick,el("small",idea.reason));group.append(row);
+   }
+   s.append(group)
+  }
+  const preparation=contextualPreparation(graph,ids);
+  if(preparation.length){
+   const group=el("section",null,"card");group.setAttribute("aria-label","Investigation source preparation");
+   group.append(heading("Source preparation"),el("small","Optional public retrieval for selected resources. Each action contacts its named provider; nothing is retrieved automatically."));
+   for(const step of preparation){
+    const row=el("div",null,"card");row.append(el("h3",step.label),el("p",step.reason));
+    if(step.action==="retrieve"){const b=button(externalBusy.has(step.id)?"Retrieving selected source…":"Retrieve selected source",()=>retrieve(step.id,{preparation:true}));b.disabled=contextPreparationBusy();row.append(b)}
+    group.append(row)
    }
    s.append(group)
   }
@@ -1171,7 +1197,7 @@ function renderInvestigation(){
   for(const [id,p] of Object.entries(PROVIDERS)){if(p.searchable===false)continue;const label=el("label",null,"check"),input=el("input");input.type="checkbox";input.checked=investigation.providers.includes(id);input.disabled=!!investigation.controller;input.onchange=()=>{investigation.providers=input.checked?[...new Set([...investigation.providers,id])]:investigation.providers.filter(v=>v!==id)};label.append(input,document.createTextNode(p.label));permissions.append(label)}
   if(MODES[investigation.mode].discovery)s.append(permissions)}
  const status=el("p",investigation.controller?"Investigation running…":investigation.error||investigation.result?.status||"Ready","muted"),start=button("Start investigation",async()=>{
-  if(investigation.controller)return;
+  if(investigation.controller||contextPreparationBusy())return;
   try{
    if(!investigation.goal.trim())throw Error("Enter a public research question");
    const parentId=investigation.parentId,contextId=investigation.contextId,contextIds=[...investigation.contextIds];
@@ -1186,7 +1212,7 @@ function renderInvestigation(){
    if(parentId){investigation.result.parentId=parentId;investigation.result.continuationSource=contextId}
    investigation.controller=null;if(investigationVisible())renderInvestigation();
   }catch(e){investigation.controller=null;investigation.error=e.message;if(investigationVisible())renderInvestigation()}
- },"primary");start.disabled=!!investigation.controller;
+ },"primary");start.disabled=!!investigation.controller||contextPreparationBusy();
  const cancel=button("Cancel investigation",()=>investigation.controller?.abort());cancel.disabled=!investigation.controller;s.append(start,cancel,status,heading("Activity trail"));
  const trailIds=investigation.trace.flatMap(e=>[e.result.node?.id,e.result.left?.id,e.result.right?.id,...(e.result.items||[]).map(v=>v.node?.id||v.id)]).filter(Boolean);
  if(trailIds.length)s.append(button("Explore investigation graph",()=>exploreInvestigationNodes(trailIds)));
