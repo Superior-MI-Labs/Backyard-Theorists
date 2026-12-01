@@ -387,6 +387,8 @@ export async function expandProvider(id){
    const refs=referenceMentions(root.previewText||"");
    let omitted=false;
    for(const ref of refs){
+    // If the excerpt cuts a token at the boundary, do not create a possibly wrong destination.
+    if(root.previewPartial&&!/\s|[<>"\x60]/.test(root.previewText.slice(ref.offset+ref.value.length))){omitted=true;continue}
     const candidate=doi(ref.value)?("https://doi.org/"+ref.value):ref.value;
     const url=webUrl(candidate);if(!url||!webKey(encodeURIComponent(url))||url===providerSource(root))continue;
     if(seen.has(url))continue;
