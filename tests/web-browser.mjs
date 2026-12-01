@@ -51,6 +51,34 @@ try{
  await page.locator("#details .text-preview").waitFor();
  assert.ok((await page.locator("#details .text-preview").innerText()).includes("window.__remoteExecuted"));
  assert.equal(requests.length,count,"Reopening a previously retrieved exact resource must not fetch its contents again");
+ // A single URL operation works directly in the graph, without navigating to Discover.
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ const graphSearch=page.getByRole("region",{name:"Graph search operation"});
+ await graphSearch.getByRole("textbox",{name:"Public website URL"}).fill("https://example.org/graph-reference");
+ const graphRequestCount=requests.length;
+ await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ await page.locator("#details").getByText("Link only. Nexus has not fetched or inspected this website.",{exact:true}).waitFor();
+ await graphSearch.waitFor({state:"hidden"});
+ assert.equal(requests.length,graphRequestCount);
+ await page.locator('[data-node="external:web-link:'+encodeURIComponent("https://example.org/graph-reference")+'"]').waitFor();
+ // Closing a graph operation while its network request is outstanding must discard the result.
+ let release,started;
+ const gate=new Promise(resolve=>release=resolve),requestStarted=new Promise(resolve=>started=resolve);
+ await page.route("https://api.github.com/repos/fixture/delayed",async route=>{
+  started();await gate;await route.fulfill({json:{full_name:"Fixture/Delayed",private:false,id:321,default_branch:"main"},headers:{"access-control-allow-origin":"*"}});
+ });
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await graphSearch.getByRole("textbox",{name:"Public website URL"}).fill("https://github.com/Fixture/Delayed");
+ await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ await requestStarted;
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ const finished=page.waitForResponse("https://api.github.com/repos/fixture/delayed");
+ release();await finished;await page.waitForFunction(()=>!document.querySelector('[data-node="external:github:repo/fixture/delayed"]'));
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await graphSearch.getByRole("textbox",{name:"Public website URL"}).fill("https://github.com/Fixture/Delayed");
+ await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ await page.locator('[data-node="external:github:repo/fixture/delayed"]').waitFor();
+ await graphSearch.waitFor({state:"hidden"});
  assert.deepEqual(unexpected,[]);
  console.log("Website browser qualification passed: explicit URL resolution, pinned repository browsing, inert source, link-only isolation");
 }finally{await browser?.close();server.kill()}
