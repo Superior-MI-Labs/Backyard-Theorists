@@ -1,5 +1,6 @@
 // Capability decisions are local policy, not provider-supplied executable instructions.
 import {resourceViewer} from "./resources.mjs";
+import {providerOperations} from "./providers.mjs";
 export function resourceCapabilities(node){
  const caps=new Set(["inspect","focus","expand","drilldown"]);
  if(!node)return new Set();
@@ -10,7 +11,7 @@ export function resourceCapabilities(node){
  }
  if(node.external){
   caps.add("open-source");
-  if(node.provider!=="web-link")caps.add("retrieve");
+  if(providerOperations(node.provider).includes("retrieve"))caps.add("retrieve");
   caps.add("collect-citation");
  }
  if(node.type==="source"){caps.add("open-source");caps.add("collect-citation")}
