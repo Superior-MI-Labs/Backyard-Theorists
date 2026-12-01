@@ -34,7 +34,7 @@ export const assetId=(id,file)=>"asset:"+id+":"+file;
 export const assetURL=(id,file)=>"publications/"+encodeURIComponent(id)+"/"+encodeURIComponent(file);
 export const materialKind=f=>publishedFormat(f).format;
 export function makeGraph(data){
- const nodes=new Map(),edges=new Map(),adj=new Map(),byWork=new Map(),current=new Set(data.current);
+ const nodes=new Map(),edges=new Map(),adj=new Map(),byWork=new Map(),current=new Set(data.current),retrievals=new Map();
  const node=(n)=>{if(!nodes.has(n.id)){nodes.set(n.id,n);adj.set(n.id,[])}return nodes.get(n.id)};
  const edge=(from,to,type,details={})=>{
   if(!nodes.has(from)||!nodes.has(to))throw Error("Unresolved graph endpoint: "+from+" / "+to);
@@ -79,6 +79,13 @@ export function makeGraph(data){
  const index=new Map(),sectionIndex=createSectionIndex();
  const reindex=n=>index.set(n.id,[n.label,n.description,n.key,n.kind,n.format,n.category,n.provider,n.scope,typeof n.source==="string"?n.source:n.source?.credit,n.assessment?.assessment,n.assessment?.scope,n.record?.title,n.type==="local-section"?n.text:null,retrievedExcerpt(n)?.text,...(n.record?.authors||[]).map(a=>a.name)].filter(Boolean).join(" ").toLowerCase());
  for(const n of nodes.values())reindex(n);
+ // Coverage describes the last successful explicit expansion, not all information at the source.
+ function providerCoverage(id){
+  const n=nodes.get(id);if(!n?.external)return null;
+  if(n.provider==="web-link")return {state:"link-only"};
+  const last=retrievals.get(id);
+  return last?{...last}:{state:"not-expanded"};
+ }
  function ingest(batch){
   const incoming=new Map();
   for(const n of batch.nodes||[]){const p=parseExternal(n.id);if(!p||n.type!=="external"||p.provider!==n.provider||p.key!==n.key)throw Error("Invalid external node");incoming.set(n.id,n)}
@@ -92,6 +99,10 @@ export function makeGraph(data){
   // A lightweight neighbor stub must not overwrite previously fetched details.
   for(const n of incoming.values()){const old=nodes.get(n.id);if(!old)node(n);else if(n.properties||!old.properties)Object.assign(old,n,{description:n.description||old.description,revision:n.revision||old.revision});reindex(nodes.get(n.id))}
   for(const e of links){const {from,to,type,...details}=e;edge(from,to,type,details)}
+  if(batch.root&&incoming.has(batch.root)&&typeof batch.truncated==="boolean"&&incoming.get(batch.root).provider!=="web-link"){
+   const root=incoming.get(batch.root);
+   retrievals.set(batch.root,{state:batch.truncated?"provider-partial":"bounded-result",returnedLinks:links.filter(e=>e.from===batch.root||e.to===batch.root).length,revision:String(root.revision||""),retrieved:typeof root.retrieved==="string"?root.retrieved:""});
+  }
   setPrivateRelations(proposals);
  }
  function ingestLocal(batch){
@@ -193,7 +204,7 @@ export function makeGraph(data){
   }
   return null;
  };
- return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,ingest,ingestLocal,ingestSections,graphSections,contentMatches,linkContentReferences,linkSharedContent,removeLocal,setPrivateRelations};
+ return {nodes,edges,adj,current,byWork,search,matches,inScope,neighbors,neighborhood,induced,versions,path,providerCoverage,ingest,ingestLocal,ingestSections,graphSections,contentMatches,linkContentReferences,linkSharedContent,removeLocal,setPrivateRelations};
 }
 // Stable radial rings around the focus; bounded graph, no physics loop.
 export function layout(ids,focus){
