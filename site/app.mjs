@@ -8,7 +8,7 @@ import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent} from "./investigation.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent,publicInvestigationSelection,contextualInvestigationIdeas} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl,youtubeEmbed} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -1121,7 +1121,7 @@ function startContextInvestigation(id,inline=false){
  if(inline&&state.view==="graph"){cancelDiscovery(false);graphOperation="investigate";renderGraph();$("graph-investigation-controls")?.querySelector("textarea")?.focus({preventScroll:true})}
  else change({view:"investigate"});
 }
-function eligibleInvestigationSelection(ids){return Array.isArray(ids)&&ids.length>=1&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>publicNode(graph.nodes.get(id))&&can(graph.nodes.get(id),"investigate"))}
+function eligibleInvestigationSelection(ids){return publicInvestigationSelection(graph,ids)}
 function startFindingInvestigation(parentId,id,inline=false){
  const parent=local.findings.find(f=>f.id===parentId),n=graph.nodes.get(id);
  if(investigation.controller||!parent?.sources.some(ref=>ref.id===id)||!publicNode(n)||!can(n,"investigate"))return;
@@ -1138,6 +1138,18 @@ function renderInvestigation(){
  const mode=el("select");mode.setAttribute("aria-label","Investigation model");for(const [v,label] of [["deterministic","Deterministic exploration"],...(ollamaEnabled()?[["ollama","Local Ollama (experimental)"],...Object.entries(HOSTED_MODELS).map(([id,label])=>[id,"Hosted "+label+" (local companion)"])]:[])]){const opt=el("option",label);opt.value=v;mode.append(opt)}mode.value=investigation.model;mode.disabled=!!investigation.controller;mode.onchange=()=>{investigation.model=mode.value;renderInvestigation()};
  if(investigation.parentId){const parent=local.findings.find(f=>f.id===investigation.parentId),block=el("div",null,"card");block.append(heading("Continuing a retained finding"),el("p",parent?.goal||"Parent finding unavailable"),el("p",parent?.finding||""),note("The earlier finding stays in this browser. Only your new question and selected public resource are used by the model. Reinspect the source before retaining a follow-up."));s.append(block)}
  if(investigation.contextId!==null){const ids=investigation.contextIds.length?investigation.contextIds:[investigation.contextId],block=el("div",null,"card");block.append(heading(ids.length>1?"Selected investigation resources":"Selected investigation resource"));for(const id of ids){const n=graph.nodes.get(id);block.append(el("p",publicNode(n)?n.label:"Resource unavailable"),el("small",id))}const clear=button("Clear resource context",()=>{investigation.parentId=null;investigation.contextId=null;investigation.contextIds=[];investigation.trace=[];investigation.result=null;renderInvestigation()});clear.disabled=!!investigation.controller;block.append(clear);s.append(block)}
+ if(investigation.contextId!==null&&!investigation.controller&&!investigation.result&&!investigation.trace.length){
+  const ids=investigation.contextIds.length?investigation.contextIds:[investigation.contextId],ideas=contextualInvestigationIdeas(graph,ids);
+  if(ideas.length){
+   const group=el("section",null,"card");group.setAttribute("aria-label","Suggested investigation questions");
+   group.append(heading("Suggested questions"),el("small","Based on the current public resource context. Choose a question to edit; nothing runs until you start. Deterministic mode explores indexed relationships rather than answering analytical questions."));
+   for(const idea of ideas){
+    const row=el("div",null,"actions"),pick=button(idea.label,()=>{if(investigation.controller||!eligibleInvestigationSelection(ids))return;if(investigation.goal.trim()&&investigation.goal!==idea.question&&!confirm("Replace your current investigation question?"))return;investigation.goal=idea.question;goal.value=idea.question;goal.focus()});
+    row.append(pick,el("small",idea.reason));group.append(row);
+   }
+   s.append(group)
+  }
+ }
  s.append(goal,mode);
  if(investigation.model!=="deterministic"){const preset=el("select");preset.setAttribute("aria-label","Investigation operating mode");for(const [id,p] of Object.entries(MODES)){const opt=el("option",p.label+" · "+p.steps+" steps");opt.value=id;preset.append(opt)}preset.value=investigation.mode;preset.disabled=!!investigation.controller;preset.onchange=()=>{investigation.mode=preset.value;renderInvestigation()};s.append(preset,note(MODES[investigation.mode].instruction));const tag=el("input");tag.value=investigation.tag;tag.placeholder=investigation.model==="ollama"?"Installed local model tag":"Operator-configured hosted model ID";tag.setAttribute("aria-label",investigation.model==="ollama"?"Ollama model tag":"Hosted model ID");tag.disabled=!!investigation.controller;tag.oninput=()=>investigation.tag=tag.value;s.append(tag);
   const permissions=el("details");permissions.append(el("summary","Optional public provider retrieval"),note("Selected providers may receive public query terms chosen by the model. Maximum four retrieval operations per session. No private resources are available."));
