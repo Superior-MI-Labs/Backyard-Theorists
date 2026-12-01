@@ -91,6 +91,10 @@ try{
  const graphBefore=await page.locator("#content").getAttribute("data-focus");
  await page.locator("#details").getByRole("button",{name:"Investigate in graph",exact:true}).click();
  const inline=page.getByRole("region",{name:"Graph investigation panel"});await inline.waitFor();await inline.getByRole("combobox",{name:"Investigation model"}).selectOption("deterministic");
+ const guidance=inline.getByRole("region",{name:"Suggested investigation questions"});await guidance.waitFor();
+ const suggestion=guidance.getByRole("button").first();await suggestion.click();
+ assert.ok((await inline.getByRole("textbox",{name:"Investigation question"}).inputValue()).length>20);
+ assert.equal(await inline.getByRole("heading",{name:"Unreviewed finding",exact:true}).count(),0);
  await inline.getByRole("textbox",{name:"Investigation question"}).fill("Explain selected resource in graph");await inline.getByRole("button",{name:"Start investigation",exact:true}).click();await inline.getByText(/Explored the selected public resource/).waitFor();
  assert.equal(await page.locator("#content").getAttribute("data-focus"),graphBefore);assert.ok(await page.locator(".graph-node").count());
  await inline.getByRole("button",{name:"Close investigation panel",exact:true}).click();
@@ -103,6 +107,8 @@ try{
  await secondNode.focus();await page.keyboard.press("Shift+Space");
  await page.locator("#details").getByRole("button",{name:"Investigate selected resources",exact:true}).click();
  await inline.getByRole("heading",{name:"Selected investigation resources",exact:true}).waitFor();
+ await inline.getByRole("region",{name:"Suggested investigation questions"}).getByRole("button",{name:"Compare selected resources",exact:true}).click();
+ assert.match(await inline.getByRole("textbox",{name:"Investigation question"}).inputValue(),/Compare the selected resources/);
  await inline.getByRole("textbox",{name:"Investigation question"}).fill("Compare selected public resources");await inline.getByRole("button",{name:"Start investigation",exact:true}).click();
  await inline.getByText(/Explored 2 selected public resources/).waitFor();
  await inline.getByRole("button",{name:"Explore finding and sources",exact:true}).click();
