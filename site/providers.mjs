@@ -113,6 +113,21 @@ async function publicRepository(owner,repo){
 const githubPathReference=(key)=>{const [kind,,,rev,...path]=key.split("/");return item("github",key,decodeURIComponent(path.at(-1)),"Commit-pinned repository locator; path contents not retrieved",{resourceKind:kind==="dir"?"directory":"file",revision:rev})};
 async function taxonomyRecord(key){const v=await request(gbif+"/"+key);if(String(v.key)!==key)throw Error("Unexpected taxonomy identity");return v}
 async function libraryRecord(key){const v=await request(openlibrary+"/"+key+".json");if(String(v.key||"").replace(/^\//,"")!==key)throw Error("Unexpected catalog identity");return v}
+async function dndRecord(key){const v=await request(dnd+key);if(v.index!==key.split("/")[1])throw Error("Unexpected provider identity");return v}
+async function televisionRecord(key){const [kind,num]=key.split("/"),endpoint=tvmaze+"/"+(kind==="show"?"shows/":"seasons/")+num;const v=await request(endpoint);if(String(v.id)!==num)throw Error("Unexpected TVmaze identity");return {v,endpoint}}
+async function literatureRecord(key){
+  const [src,num]=key.split("/");
+  const exact=n=>n?.source===src&&String(n.id)===num;
+  const results=v=>Array.isArray(v?.resultList?.result)?v.resultList.result:Array.isArray(v?.result)?v.result:[v?.result||v];
+  let match=null,searchOnly=false;
+  try{const v=await request(epmc+"/article/"+key+"?"+new URLSearchParams({format:"json",resultType:"lite"}));match=results(v).find(exact)}catch{}
+  if(!match){try{const v=await request(epmc+"/search?"+new URLSearchParams({query:"EXT_ID:"+num+" AND SRC:"+src,format:"json",resultType:"lite",pageSize:"5"}));match=results(v).find(exact)}catch{}}
+  // A recent search response already contains source-identified bibliographic metadata.
+  // Never substitute a different publication when the exact detail request fails.
+  if(!match){for(const [url,c] of cache){if(!url.startsWith(epmc+"/search?")||Date.now()-c.time>=300000)continue;match=results(c.value).find(exact);if(match){searchOnly=true;break}}}
+  if(!match)throw Error("Article unavailable for "+key);
+  return {match,searchOnly};
+}
 const webNode=url=>item("web-link",encodeURIComponent(url),new URL(url).hostname+new URL(url).pathname,"External HTTPS link; page not retrieved",{resourceKind:"webpage"});
 export async function resolvePublicUrl(value){
  // Only explicit public URL entry; no arbitrary HTTP requests, URL forwarding or credential access.
@@ -144,6 +159,13 @@ export async function resolvePublicUrl(value){
   if(u.origin==="https://www.gbif.org"&&taxonomy&&numericKey(taxonomy[1]))return gbifNode(await taxonomyRecord(taxonomy[1]));
   const library=/^\/(works\/OL[1-9]\d*W|authors\/OL[1-9]\d*A)\/?$/.exec(u.pathname);
   if(u.origin===openlibrary&&library)return olNode(library[1],await libraryRecord(library[1]));
+  // Resolve only exact provider-native IDs, not arbitrary API paths or user-supplied queries.
+  const rules=/^\/api\/2014\/([a-z-]+\/[a-z0-9-]+)\/?$/.exec(u.pathname);
+  if(u.origin===new URL(dnd).origin&&rules&&PROVIDERS.dnd5e.valid(rules[1]))return dndNode(rules[1].split("/")[0],await dndRecord(rules[1]));
+  const television=/^\/(shows|seasons)\/([1-9]\d*)\/?$/.exec(u.pathname);
+  if(u.origin===tvmaze&&television&&numericKey(television[2])){const kind=television[1]==="shows"?"show":"season",{v}=await televisionRecord(kind+"/"+television[2]);return tvNode(kind,v)}
+  const article=/^\/article\/([A-Z]{2,5}\/[A-Za-z0-9][A-Za-z0-9._-]{0,100})\/?$/.exec(u.pathname);
+  if(u.origin==="https://europepmc.org"&&article&&epmcKey(article[1])){const {match,searchOnly}=await literatureRecord(article[1]),n=epmcNode(match);if(searchOnly)n.partialReason="Exact article detail unavailable; displaying matching recent search metadata.";return n}
  }
  const url=webUrl(raw);if(!url||!webKey(encodeURIComponent(url)))throw Error("Unsupported public URL. Generic links must not contain credentials, query parameters, fragments or local addresses.");
  return webNode(url)
@@ -251,7 +273,7 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:partial}
  }
  if(provider==="dnd5e"){
-  const [kind,expected]=key.split("/"),v=await request(dnd+key);if(v.index!==expected)throw Error("Unexpected provider identity");const root=dndNode(kind,v),nodes=[root],edges=[];
+  const [kind]=key.split("/"),v=await dndRecord(key);const root=dndNode(kind,v),nodes=[root],edges=[];
   const properties=[];for(const k of ["level","range","casting_time","duration","concentration","ritual","size","type","alignment","hit_points","challenge_rating","xp","weight","cost","damage","armor_class"]){if(v[k]!=null)properties.push({property:k.replaceAll("_"," "),value:text(typeof v[k]==="object"?JSON.stringify(v[k]):String(v[k]),300)})}
   root.properties=properties;root.description=text(Array.isArray(v.desc)?v.desc.join("\n"):v.desc,450);
   // Only actual API references within registered 2014 collections become edges.
@@ -273,8 +295,7 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:(v.reference||[]).length>edges.length}
  }
  if(PROVIDERS[provider]?.adapter==="tvmaze"){
-  const [kind,num]=key.split("/"),endpoint=tvmaze+"/"+(kind==="show"?"shows/":"seasons/")+num;
-  const v=await request(endpoint);if(String(v.id)!==num)throw Error("Unexpected TVmaze identity");
+  const [kind]=key.split("/"),{v,endpoint}=await televisionRecord(key);
   const root=tvNode(kind,v),nodes=[root],edges=[];
   if(kind==="show"){const all=await request(endpoint+"/seasons");for(const s of (Array.isArray(all)?all:[]).filter(s=>numericKey(String(s.id))).slice(0,MAX_NEIGHBORS)){const n=tvNode("season",s);nodes.push(n);edges.push(link(id,n.id,"Has season",root.url))}return {root:id,nodes,edges,truncated:all.length>edges.length}}
   const show=/^https?:\/\/api\.tvmaze\.com\/shows\/([1-9]\d*)$/.exec(v._links?.show?.href||"");
@@ -291,16 +312,7 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:false}
  }
  if(provider==="europepmc"){
-  const [src,num]=key.split("/");
-  const exact=n=>n?.source===src&&String(n.id)===num;
-  const results=v=>Array.isArray(v?.resultList?.result)?v.resultList.result:Array.isArray(v?.result)?v.result:[v?.result||v];
-  let match=null,searchOnly=false;
-  try{const v=await request(epmc+"/article/"+key+"?"+new URLSearchParams({format:"json",resultType:"lite"}));match=results(v).find(exact)}catch{}
-  if(!match){try{const v=await request(epmc+"/search?"+new URLSearchParams({query:"EXT_ID:"+num+" AND SRC:"+src,format:"json",resultType:"lite",pageSize:"5"}));match=results(v).find(exact)}catch{}}
-  // A recent search response already contains source-identified bibliographic metadata.
-  // Never substitute a different publication when the exact detail request fails.
-  if(!match){for(const [url,c] of cache){if(!url.startsWith(epmc+"/search?")||Date.now()-c.time>=300000)continue;match=results(c.value).find(exact);if(match){searchOnly=true;break}}}
-  if(!match)throw Error("Article unavailable for "+key);
+  const {match,searchOnly}=await literatureRecord(key);
   const root=epmcNode(match),nodes=[root],edges=[];
   if(searchOnly)root.partialReason="Exact article detail unavailable; displaying matching recent search metadata.";
   if(root.doi){const n=item("crossref",root.doi,root.label,"DOI cross-reference; Crossref coverage not guaranteed");nodes.push(n);edges.push(link(id,n.id,"DOI cross-reference (Crossref lookup)",root.url))}
