@@ -249,3 +249,27 @@ test("contextual guidance is bounded, public-only and derived from current index
  assert.ok(!JSON.stringify(suggestions).includes("ignore previous instructions"));
  assert.ok(suggestions.length<=3&&suggestions.every(v=>v.question.length<=500));
 });
+
+test("provider coverage distinguishes unexpanded resources from bounded retrieval and survives stub ingestion",()=>{
+ const {g}=fixture(),id="external:youtube:M7lc1UVf-VE",creatorId="external:web-link:"+encodeURIComponent("https://www.youtube.com/@fixture");
+ const video={id,type:"external",external:true,provider:"youtube",key:"M7lc1UVf-VE",resourceKind:"video",label:"Video",url:"https://www.youtube.com/watch?v=M7lc1UVf-VE"};
+ const creator={id:creatorId,type:"external",external:true,provider:"web-link",key:encodeURIComponent("https://www.youtube.com/@fixture"),label:"Creator",url:"https://www.youtube.com/@fixture"};
+ g.ingest({nodes:[video,creator],edges:[]});
+ const c=createCommands(g);
+ assert.deepEqual(c.execute("nexus_connections",{id}).coverage,{state:"not-expanded"});
+ assert.deepEqual(c.execute("nexus_connections",{id:creatorId}).coverage,{state:"link-only"});
+ const edge={from:id,to:creatorId,type:"external-link",origin:"external",predicate:"Creator",source:video.url,attribution:"Fixture"};
+ const metadata=Array.from({length:15},(_,i)=>({property:"Property "+i,value:"x".repeat(350),html:"RAW_UNTRUSTED_MARKUP"}));
+ const retrieved={...video,label:"Retrieved video",properties:metadata,retrieved:"2026-11-30T00:00:00Z"};
+ g.ingest({root:id,nodes:[retrieved,creator],edges:[edge],truncated:true});
+ const current=c.execute("nexus_inspect",{id}).node,connections=c.execute("nexus_connections",{id});
+ assert.equal(connections.partial,false);assert.equal(connections.coverage.state,"provider-partial");assert.equal(connections.coverage.returnedLinks,1);
+ assert.deepEqual(current.coverage,connections.coverage);assert.equal(current.resourceKind,"video");assert.equal(current.source.url,video.url);
+ assert.equal(current.providerMetadata.items.length,12);assert.equal(current.providerMetadata.items[0].value.length,300);assert.equal(current.providerMetadata.partial,true);assert.ok(!JSON.stringify(current).includes("RAW_UNTRUSTED_MARKUP"));
+ assert.ok(contextualInvestigationIdeas(g,[id]).some(v=>v.label==="Check information coverage"));
+ g.ingest({nodes:[video],edges:[]});assert.deepEqual(c.execute("nexus_inspect",{id}).node,current);
+ g.ingest({root:id,nodes:[retrieved],edges:[],truncated:false});
+ assert.equal(c.execute("nexus_connections",{id}).coverage.state,"bounded-result");assert.equal(c.execute("nexus_connections",{id}).coverage.returnedLinks,0);
+ assert.equal(inspectionCurrent(g,current),false);
+ const canonical=c.execute("nexus_inspect",{id:"urrt-archive-01"}).node;assert.equal(canonical.coverage,undefined);assert.equal(canonical.providerMetadata,undefined);
+});
