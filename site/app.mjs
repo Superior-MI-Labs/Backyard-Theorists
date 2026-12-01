@@ -411,7 +411,8 @@ function renderGraph(){
   discoverySurface.setAttribute("aria-label",kind==="search"?"Graph search operation":kind==="compare"?"Graph comparison operation":kind==="finding"?"Graph finding operation":"Graph investigation panel");
   if(kind==="search"){
    discoverySurface.append(el("h2","Public discovery"),el("p","Enter a public search term and choose providers. Nothing is sent until you run the search.","muted"));
-   const controls=el("div");controls.id="discovery-controls";controls.dataset.compact="true";discoverySurface.append(controls);refreshDiscoveryControls();
+   discoverySurface.append(publicUrlForm({compact:true}));
+    const controls=el("div");controls.id="discovery-controls";controls.dataset.compact="true";discoverySurface.append(controls);refreshDiscoveryControls();
    if(focus)controls.querySelector('input[type="search"]')?.focus();
   }else if(kind==="compare"&&collection?.kind==="compare"){
    const close=button("Close comparison",()=>{showOperation(null);const marker=layer.querySelector(".operation-node");(marker||root).focus({preventScroll:true})});
@@ -860,13 +861,25 @@ async function retrieve(id){
   if(state===original){const n=graph.nodes.get(id);if(state.view==="discover"){addExternal(n)}else if(state.view==="graph"){change({resultCollection:state.resultCollection,visible:[...new Set([id,...state.visible])].slice(0,LIMIT),expanded:[...new Set([...state.expanded,id])].slice(-LIMIT),preview:id,selected:id,hidden:state.hidden.filter(x=>x!==id),spotlight:true},{replace:false})}else render();$("status").textContent="Retrieved "+b.nodes.length+" nodes · "+b.edges.length+" provider links"+(b.truncated?" · bounded subset; original source has more":"");}
  }catch(e){$("status").textContent="External retrieval failed: "+e.message}finally{externalBusy.delete(id)}
 }
+// Both discovery presentations share one explicit URL resolution and adoption path.
+function publicUrlForm({compact=false}={}){
+ const section=el("div"),urlForm=el("form"),url=el("input"),urlStatus=el("p","","muted"),urlSubmit=el("button","Explore public URL","primary");
+ url.type="url";url.required=true;url.maxLength=400;url.placeholder="https://github.com/owner/repository or public website";url.setAttribute("aria-label","Public website URL");urlSubmit.type="submit";urlStatus.setAttribute("role","status");
+ urlForm.append(url,urlSubmit,urlStatus);
+ urlForm.onsubmit=async e=>{
+  e.preventDefault();if(urlSubmit.disabled)return;
+  const original=state,active=()=>state===original&&urlForm.isConnected&&(!compact||graphOperation==="search");
+  urlSubmit.disabled=true;url.disabled=true;urlStatus.textContent="Resolving public resource…";
+  try{const n=await resolvePublicUrl(url.value);if(active()){if(compact){cancelDiscovery(false);graphOperation=null}addExternal(n)}}
+  catch(err){if(active())urlStatus.textContent=err.message}
+  finally{urlSubmit.disabled=false;url.disabled=false}
+ };
+ const guidance="Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links.";
+ section.append(compact?el("h3","Explore a public URL"):heading("Explore a website or repository"),note(compact?"Enter a public URL to add it to this canvas. Unsupported sites remain link-only. Never enter private or token-bearing links.":guidance),urlForm);return section;
+}
 function renderDiscovery(){
  const s=sheet("Discover external knowledge","Search public providers explicitly. Results stay in this browser session; nothing is added to the published catalog.");
- s.append(note("Your search terms are sent to selected providers. Do not send private research or confidential information. External results may be incomplete, disputed or unavailable."));
- const urlForm=el("form"),url=el("input"),urlStatus=el("p","","muted"),urlSubmit=el("button","Explore public URL","primary");
- url.type="url";url.required=true;url.maxLength=400;url.placeholder="https://github.com/owner/repository or public website";url.setAttribute("aria-label","Public website URL");urlSubmit.type="submit";
- urlForm.append(url,urlSubmit,urlStatus);urlForm.onsubmit=async e=>{e.preventDefault();urlSubmit.disabled=true;const original=state;urlStatus.textContent="Resolving public resource…";try{const n=await resolvePublicUrl(url.value);if(state===original&&urlForm.isConnected)addExternal(n)}catch(err){if(urlForm.isConnected)urlStatus.textContent=err.message}finally{urlSubmit.disabled=false}};
- s.append(heading("Explore a website or repository"),note("Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links."),urlForm);
+ s.append(note("Your search terms are sent to selected providers. Do not send private research or confidential information. External results may be incomplete, disputed or unavailable."),publicUrlForm());
  if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
  const controls=el("div");controls.id="discovery-controls";s.append(controls);refreshDiscoveryControls();
 }
