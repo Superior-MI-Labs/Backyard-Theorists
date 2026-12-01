@@ -292,3 +292,13 @@ test("source preparation offers retrieval only for explicitly selected unexpande
  assert.equal(contextualPreparation(g,[id])[0].state,"bounded-result");
  assert.equal(contextualPreparation(g,[id])[0].action,null);
 });
+
+test("literal reference projections preserve the exact document offset and revision",()=>{
+ const {g}=fixture(),rev="a".repeat(40),id="external:github:file/fixture/repository/"+rev+"/notes.md",target="external:youtube:M7lc1UVf-VE";
+ const file={id,type:"external",external:true,provider:"github",key:"file/fixture/repository/"+rev+"/notes.md",resourceKind:"file",revision:rev,label:"notes.md",url:"https://github.com/fixture/repository/blob/"+rev+"/notes.md"};
+ const video={id:target,type:"external",external:true,provider:"youtube",key:"M7lc1UVf-VE",resourceKind:"video",label:"Video",url:"https://www.youtube.com/watch?v=M7lc1UVf-VE"};
+ g.ingest({root:id,nodes:[file,video],edges:[{from:id,to:target,type:"external-link",origin:"external",predicate:"Literal reference in retrieved file",source:file.url,referenceKind:"literal-mention",referenceOffset:0,revision:rev}],truncated:false});
+ const c=createCommands(g),result=c.execute("nexus_connections",{id});
+ assert.deepEqual(result.items[0].edge.reference,{kind:"literal-mention",offset:0,revision:rev});
+ assert.deepEqual(c.execute("nexus_compare",{left:id,right:target}).relationships[0].reference,result.items[0].edge.reference);
+});
