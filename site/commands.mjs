@@ -1,7 +1,7 @@
 // Public read-only command boundary. Never return graph objects or private workspace state.
 import {isLocalId} from "./resources.mjs";
 import {resourceCapabilities} from "./capabilities.mjs";
-import {PROVIDERS,parseExternal,searchProvider,expandProvider,retrievedExcerpt} from "./providers.mjs";
+import {PROVIDERS,parseExternal,searchProvider,expandProvider,retrievedExcerpt,providerSource} from "./providers.mjs";
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
 const publicEdge=e=>e&&["structural","explicit","external","discovered"].includes(e.origin);
@@ -15,9 +15,14 @@ const schemas={
 export const COMMAND_VERSION="1.0";
 export const commandTools=()=>Object.entries(schemas).map(([name,s])=>({type:"function",function:{name,description:s.description,parameters:{type:"object",properties:structuredClone(s.properties),required:[...s.required],additionalProperties:false}}}));
 const summary=n=>({id:n.id,type:n.type,label:clip(n.label,180),revision:clip(n.version||String(n.revision||n.record?.version||(n.type==="source"?n.source?.edition:"")||""),160)});
-function inspect(n){
- const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:{};
- return {...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source,...(retrievedExcerpt(n)?{excerpt:retrievedExcerpt(n)}:{}),...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
+// Only bounded inert metadata strings; never expose raw provider payloads or markup viewers.
+function providerMetadata(n){
+ const valid=(Array.isArray(n.properties)?n.properties:[]).filter(p=>typeof p?.property==="string"&&typeof p?.value==="string");
+ return {items:valid.slice(0,12).map(p=>({property:clip(p.property,120),value:clip(p.value,300)})),partial:valid.length>12||valid.slice(0,12).some(p=>p.property.length>120||p.value.length>300)};
+}
+function inspect(n,graph){
+ const source=typeof n.source==="string"?{locator:clip(n.source)}:n.type==="source"?{url:clip(n.source?.url,1000),credit:clip(n.source?.credit),edition:clip(n.source?.edition)}:n.external?{url:clip(providerSource(n),1000)}:{};
+ return {...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source,...(retrievedExcerpt(n)?{excerpt:retrievedExcerpt(n)}:{}),...(n.record?{publication:{id:n.record.id,version:clip(n.record.version),title:clip(n.record.title),published:clip(n.record.published)}}:{}),...(n.type==="material"?{asset:{url:clip(n.url,1000),format:clip(n.format),rights:clip(n.description)}}:{}),...(n.external?{provider:n.provider,url:clip(n.url,1000),retrieved:clip(n.retrieved),scope:clip(n.scope),license:clip(n.license),resourceKind:clip(n.resourceKind,80),coverage:graph.providerCoverage(n.id),providerMetadata:providerMetadata(n)}:{}),...(n.assessment?{assessment:Object.fromEntries(["evidence_kind","assessment","scope","uncertainty","attribution","review"].map(k=>[k,clip(n.assessment[k])]))}:{})};
 }
 const edgeView=e=>({from:e.from,to:e.to,type:e.type,origin:e.origin,predicate:clip(e.predicate,180),source:clip(e.source),status:clip(e.status),attribution:clip(e.attribution)});
 // Capture exact node objects, not a mutable collection wildcard. Revocation/removal invalidates access.
@@ -28,9 +33,9 @@ export function privateScope(graph,collection){
 }
 export function createCommands(graph,{scope=null}={}){
  const permits=scope?scope.allows:publicNode,edgeAllowed=scope?e=>e.origin==="local"&&["local-contains","local-shared"].includes(e.type):publicEdge;
- const project=n=>scope?{...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source:{locator:clip(n.source||n.description,1000)},retrieved:clip(n.retrieved),...(n.type==="local-section"?{text:clip(n.text,4096)}:{})}:inspect(n);
+ const project=n=>scope?{...summary(n),capabilities:[...resourceCapabilities(n)],description:clip(n.description,1400),source:{locator:clip(n.source||n.description,1000)},retrieved:clip(n.retrieved),...(n.type==="local-section"?{text:clip(n.text,4096)}:{})}:inspect(n,graph);
  function node(id){const n=graph.nodes.get(id);if(!permits(n))throw Error("Resource unavailable in "+(scope?"selected private":"public")+" investigation scope");return n}
- function connections(id){node(id);const all=graph.neighbors(id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge));return {items:all.slice(0,20).map(v=>({node:summary(v.node),edge:edgeView(v.edge)})),partial:all.length>20}}
+ function connections(id){const n=node(id),all=graph.neighbors(id,{historical:true}).filter(v=>permits(v.node)&&edgeAllowed(v.edge));return {items:all.slice(0,20).map(v=>({node:summary(v.node),edge:edgeView(v.edge)})),partial:all.length>20,...(!scope&&n.external?{coverage:graph.providerCoverage(id)}:{})}}
  function execute(name,args){
   if(!Object.hasOwn(schemas,name)||!args||typeof args!=="object"||Array.isArray(args))throw Error("Unknown or invalid command");
   const {required,properties}=schemas[name];
