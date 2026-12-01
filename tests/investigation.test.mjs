@@ -302,3 +302,27 @@ test("literal reference projections preserve the exact document offset and revis
  assert.deepEqual(result.items[0].edge.reference,{kind:"literal-mention",offset:0,revision:rev});
  assert.deepEqual(c.execute("nexus_compare",{left:id,right:target}).relationships[0].reference,result.items[0].edge.reference);
 });
+
+test("retrieval-only providers use explicit session consent without advertising search",async()=>{
+ const {g,b}=fixture(),id="external:youtube:M7lc1UVf-VE";
+ const video={id,type:"external",external:true,provider:"youtube",key:"M7lc1UVf-VE",resourceKind:"video",label:"Video fixture",url:"https://www.youtube.com/watch?v=M7lc1UVf-VE"};
+ g.ingest({nodes:[video],edges:[]});
+ const calls=[];
+ const expand=async key=>{calls.push(key);return {root:key,nodes:[{...video,description:"Provider metadata fixture"}],edges:[],truncated:true}};
+ const search=async()=>{throw Error("Search must not execute")};
+ assert.deepEqual(discoveryParameters(["youtube","web-link","__proto__"]).properties.provider.enum,[]);
+ assert.deepEqual(discoveryTools(["youtube","web-link"]).map(t=>t.function.name),["nexus_retrieve"]);
+ assert.equal(discoveryTools(["web-link","__proto__"]).length,0);
+ await assert.rejects(createDiscoveryCommands(g,{expand}).execute("nexus_retrieve",{id}),/not authorized/);
+ const permitted=createDiscoveryCommands(g,{providers:["youtube","web-link"],expand,search});
+ await assert.rejects(permitted.execute("nexus_discover",{provider:"youtube",query:"fixture"}),/not authorized/);
+ await assert.rejects(permitted.execute("nexus_retrieve",{id:b.root}),/not authorized/);
+ await assert.rejects(permitted.execute("nexus_retrieve",{id:"external:youtube:aaaaaaaaaaa"}),/not authorized/);
+ assert.equal(calls.length,0);
+ for(let i=0;i<4;i++){const result=await permitted.execute("nexus_retrieve",{id});assert.equal(result.remaining,3-i);assert.equal(result.providerPartial,true)}
+ await assert.rejects(permitted.execute("nexus_retrieve",{id}),/budget/);
+ assert.deepEqual(calls,[id,id,id,id]);
+ const steps=[{name:"nexus_retrieve",args:{id}},{name:"nexus_inspect",args:{id}},{name:"nexus_finish",args:{finding:"Review the retrieved video metadata.",citations:[id]}}];
+ const result=await investigate({graph:g,goal:"Inspect video metadata",contextId:id,providers:["youtube"],discoveryTransport:{expand,search},model:{label:"Fixture",next:async({tools})=>{assert.ok(tools.some(t=>t.function.name==="nexus_retrieve"));assert.ok(!tools.some(t=>t.function.name==="nexus_discover"));return steps.shift()}}});
+ assert.match(result.status,/Complete/);assert.deepEqual(result.citations,[id]);
+});
