@@ -16,6 +16,12 @@ export function inspectionCurrent(graph,projection){
 export function navigationAvailable(graph,draft){
  try{return !!draft&&draft.target?.id===draft.id&&canNavigate(graph.nodes.get(draft.id),draft.kind)&&inspectionCurrent(graph,draft.target)}catch{return false}
 }
+// Relationship proposals bind their endpoints and citations at draft time, not a later inspection.
+export function relationshipDraftCurrent(graph,draft){
+ if(!draft||!Array.isArray(draft.evidence)||!draft.evidence.length||!Array.isArray(draft.inspections))return false;
+ const ids=[...new Set([draft.from,draft.to,...draft.evidence.map(e=>e.id)])];
+ return ids.length===draft.inspections.length&&ids.every(id=>draft.inspections.some(n=>n.id===id&&inspectionCurrent(graph,n)));
+}
 // Only inspected or compared projections count, not search hits or relationship drafts.
 export function inspectedSnapshots(result,ids=result?.citations||[]){
  if(!result||result.private||!Array.isArray(ids)||ids.length>12)return [];
@@ -111,7 +117,10 @@ export async function investigate({graph,model,goal,signal,providers=[],mode="re
     if(Object.keys(call.args).sort().join(",")!=="citations,from,predicate,reason,to"||from===to||!inspected.has(from)||!inspected.has(to)||!PRIVATE_PREDICATES.includes(predicate)||typeof reason!=="string"||!reason.trim()||reason.length>1200||!Array.isArray(citations)||!citations.length||citations.length>6||citations.some(id=>!inspected.has(id)||!publicNode(graph.nodes.get(id)))||proposals.length>=5)throw Error("Proposal requires inspected endpoints, evidence and a bounded reason");
     const evidence=[...new Set(citations)].map(id=>{const n=inspected.get(id);return {id,revision:n.revision||n.retrieved||"",locator:n.source?.locator||n.source?.url||n.url||n.publication?.id||""}});
     output={from,to,predicate,reason,evidence,status:"Unreviewed draft"};
-    proposals.push(output);
+    const ids=[...new Set([from,to,...evidence.map(e=>e.id)])];
+    const draft={...output,inspections:ids.map(id=>structuredClone(inspected.get(id)))};
+    if(!relationshipDraftCurrent(graph,draft))throw Error("Relationship draft source changed or unavailable");
+    proposals.push(draft);
    }else if(["nexus_discover","nexus_retrieve"].includes(call.name)){
     // The existing provider transport may finish an in-flight request after cancellation,
     // but its result cannot enter the graph once this session is aborted.

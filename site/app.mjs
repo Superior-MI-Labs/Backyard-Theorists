@@ -8,7 +8,7 @@ import {accountAction} from "./live-account.mjs";
 import {createSemanticIndex} from "./semantic.mjs";
 import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
-import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent} from "./investigation.mjs";
+import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
 import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
@@ -784,10 +784,8 @@ function renderNotes(){
  const children=local.findings.filter(v=>v.parentId===f.id);if(children.length)card.append(el("small",children.length+" retained follow-up"+(children.length===1?"":"s")));
  for(const ref of f.sources){const n=graph.nodes.get(ref.id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(ref.id)));else card.append(el("p",ref.label||ref.id));card.append(el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")));
  if(!n&&parseExternal(ref.id))card.append(button("Retrieve public reference",()=>{openDiscovery();discovery.recover=ref.id;renderDiscovery()}))}
- const available=f.sources.filter(ref=>publicNode(graph.nodes.get(ref.id))&&can(graph.nodes.get(ref.id),"investigate"));
- const follow=el("select");follow.setAttribute("aria-label","Follow-up source");for(const ref of available){const option=el("option",ref.label||ref.id);option.value=ref.id;follow.append(option)}
- const resume=button("Continue finding",()=>startFindingInvestigation(f.id,follow.value));resume.disabled=!!investigation.controller||!available.length;follow.disabled=resume.disabled;card.append(follow,resume);if(!available.length)card.append(note("Retrieve a public reference before continuing."));
- card.append(button("Explore finding sources",()=>exploreInvestigationNodes(f.sources.map(s=>s.id))),button("Remove finding",()=>{local=normalizeResearch({...local,findings:local.findings.filter(v=>v.id!==f.id)});saveLocal();renderNotes()}));s.append(card)}
+ appendFindingContinuation(card,f);
+ card.append(button("Explore finding sources",()=>projectRetainedFinding(f.id)),button("Remove finding",()=>{local=normalizeResearch({...local,findings:local.findings.filter(v=>v.id!==f.id)});saveLocal();renderNotes()}));s.append(card)}
  s.append(heading("Private proposed relationships"),note("Select two nodes with Ctrl-click, then use Propose private relationship in the context menu or inspector."));
  for(const p of local.relations){const c=el("div",null,"card"),a=graph.nodes.get(p.from),b=graph.nodes.get(p.to);
  c.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · private, unreviewed"+(p.attribution?" · "+p.attribution:"")),el("p",p.reason));
@@ -1021,9 +1019,27 @@ function renderLocal(){
  if(!localSets.size)s.append(note("Select files or a directory to start. Local media, PDF, image, text and dataset previews are available for supported formats."));
 }
 let semantic=null,semanticUI={tag:"",query:"",results:[],controller:null,message:""};
+function appendFindingContinuation(parent,f){
+ const available=f.sources.filter(ref=>publicNode(graph.nodes.get(ref.id))&&can(graph.nodes.get(ref.id),"investigate"));
+ const follow=el("select");follow.setAttribute("aria-label","Follow-up source");
+ for(const ref of available){const option=el("option",ref.label||ref.id);option.value=ref.id;follow.append(option)}
+ const resume=button("Continue finding",()=>startFindingInvestigation(f.id,follow.value,state.view==="graph"));
+ resume.disabled=!!investigation.controller||!available.length;follow.disabled=resume.disabled;
+ parent.append(follow,resume);if(!available.length)parent.append(note("Retrieve a public reference before continuing."));
+}
+function projectRetainedFinding(id){
+ const f=local.findings.find(v=>v.id===id);if(!f)return;
+ const ids=f.sources.map(s=>s.id).filter(id=>publicNode(graph.nodes.get(id)));
+ if(!ids.length){$("status").textContent="No cited public resources loaded. Retrieve a reference before exploring.";return}
+ openFindingSnapshot({kind:"finding",ids,goal:f.goal,finding:f.finding,model:f.model,status:"Retained · unreviewed",sources:structuredClone(f.sources),inspections:[],retainedId:f.id});
+}
 function projectFinding(result){
  if(!findingSourcesCurrent(graph,result)){$("status").textContent="Finding sources changed or are unavailable. Reinspect before projecting.";return}
- const ids=[...result.citations],id=retainOperation({kind:"finding",ids,goal:result.goal,finding:result.finding,model:result.model,status:result.status,sources:structuredClone(result.sources),inspections:inspectedSnapshots(result)});
+ const retained=local.findings.find(f=>f.id===investigation.saved);
+ openFindingSnapshot({kind:"finding",ids:[...result.citations],goal:result.goal,finding:result.finding,model:result.model,status:result.status,sources:structuredClone(result.sources),inspections:inspectedSnapshots(result),retainedId:retained?.id||null});
+}
+function openFindingSnapshot(snapshot){
+ const ids=snapshot.ids,id=retainOperation(snapshot);
  graphOperation="finding";
  change({...defaults(),resultCollection:id,view:"graph",visible:ids,selected:ids[0],focus:null,hidden:local.pins.filter(id=>!ids.includes(id)),historical:true,spotlight:false});
  $("graph-discovery-operation")?.querySelector("button")?.focus({preventScroll:true});
@@ -1032,10 +1048,14 @@ function appendFindingProjection(parent,snapshot){
  parent.append(el("h3",snapshot.goal),el("p",snapshot.finding),el("small",snapshot.model+" · "+snapshot.status),note("Citations are inspected resource references, not proof. Indexed-source checks do not refresh remote providers."));
  for(const ref of snapshot.sources){
   const n=graph.nodes.get(ref.id),projection=snapshot.inspections.find(v=>v.id===ref.id),current=inspectionCurrent(graph,projection),card=el("div",null,"card");
-  card.append(el("h3",ref.label||ref.id),el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")),el("p",current?"Matches inspected indexed projection":"Changed or unavailable in current index","muted"));
+  card.append(el("h3",ref.label||ref.id),el("small",[ref.revision,ref.locator].filter(Boolean).join(" · ")),el("p",projection?(current?"Matches inspected indexed projection":"Changed or unavailable in current index"):publicNode(n)?"Loaded reference · historical inspection not revalidated":"Reference unavailable in current index","muted"));
   if(publicNode(n))card.append(button("Inspect cited resource",()=>openPreviewDetails(ref.id)));
   parent.append(card)
  }
+ const retained=local.findings.find(f=>f.id===snapshot.retainedId);
+ if(retained)appendFindingContinuation(parent,retained);
+ else if(snapshot.retainedId)parent.append(note("Retained finding no longer available."));
+ else parent.append(note("Retain this finding in Investigations to start a linked follow-up."));
 }
 function exploreInvestigationNodes(ids){
  const visible=[...new Set(ids)].filter(id=>publicNode(graph.nodes.get(id))).slice(0,LIMIT);
@@ -1078,10 +1098,11 @@ function startContextInvestigation(id,inline=false){
  else change({view:"investigate"});
 }
 function eligibleInvestigationSelection(ids){return Array.isArray(ids)&&ids.length>=1&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(id=>publicNode(graph.nodes.get(id))&&can(graph.nodes.get(id),"investigate"))}
-function startFindingInvestigation(parentId,id){
+function startFindingInvestigation(parentId,id,inline=false){
  const parent=local.findings.find(f=>f.id===parentId),n=graph.nodes.get(id);
  if(investigation.controller||!parent?.sources.some(ref=>ref.id===id)||!publicNode(n)||!can(n,"investigate"))return;
- investigation.parentId=parentId;investigation.contextId=id;investigation.contextIds=[id];investigation.error="";investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();change({view:"investigate"});
+ investigation.parentId=parentId;investigation.contextId=id;investigation.contextIds=[id];investigation.error="";investigation.goal="";investigation.trace=[];investigation.result=null;investigation.saved=false;investigation.accepted=new Set();
+ if(inline&&state.view==="graph"){cancelDiscovery(false);graphOperation="investigate";renderGraph();$("graph-investigation-controls")?.querySelector("textarea")?.focus({preventScroll:true})}else change({view:"investigate"});
 }
 function investigationVisible(){return state.view==="investigate"||(state.view==="graph"&&graphOperation==="investigate"&&!!$("graph-investigation-controls")?.isConnected)}
 function renderInvestigation(){
@@ -1136,9 +1157,10 @@ function renderInvestigation(){
    card.append(el("h3",(a?.label||p.from)+" → "+(b?.label||p.to)),el("small",p.predicate+" · "+result.model),el("p",p.reason));
    for(const e of p.evidence){const n=graph.nodes.get(e.id);if(publicNode(n))card.append(nodeRow(n,()=>openDetail(e.id)),el("small",[e.revision,e.locator].filter(Boolean).join(" · ")))}
    const accept=button(investigation.accepted.has(i)?"Accepted private proposal":"Accept relationship draft",()=>{
-    if(investigation.accepted.has(i)||![p.from,p.to,...p.evidence.map(e=>e.id)].every(id=>publicNode(graph.nodes.get(id))))return;
+    if(investigation.accepted.has(i))return;
+    if(!relationshipDraftCurrent(graph,p)){accept.disabled=true;card.append(note("Draft source projections changed or are unavailable. Reinspect before accepting."));return}
     try{local=putRelation(local,{...p,id:"proposal-"+crypto.randomUUID(),created:new Date().toISOString(),attribution:"AI proposal · "+result.model+" · user accepted"});graph.setPrivateRelations(local.relations);investigation.accepted.add(i);const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Draft accepted as an unreviewed private proposal":"Proposal in memory; storage unavailable"}catch(e){status.textContent=e.message}
-   });accept.disabled=investigation.accepted.has(i);card.append(accept);s.append(card)
+   });accept.disabled=investigation.accepted.has(i)||!relationshipDraftCurrent(graph,p);if(!relationshipDraftCurrent(graph,p))card.append(note("Draft source projections changed or are unavailable."));card.append(accept);s.append(card)
   }
  }
  if(result?.finding){const canRetainFollowup=!result.parentId||(local.findings.some(f=>f.id===result.parentId&&f.sources.some(ref=>ref.id===result.continuationSource))&&result.citations.includes(result.continuationSource));if(!canRetainFollowup)s.append(note("A follow-up must cite its freshly inspected selected source and retain an available parent."));s.append(heading("Unreviewed finding"),el("p",result.finding),el("small",result.model+" · "+result.status));
@@ -1146,11 +1168,12 @@ function renderInvestigation(){
  const sourcesCurrent=findingSourcesCurrent(graph,result);
  if(result.citations.length&&!sourcesCurrent)s.append(note("One or more inspected source projections changed or are unavailable. Reinspect before retaining this finding."));
  const project=button("Explore finding and sources",()=>projectFinding(result));project.disabled=!sourcesCurrent;s.append(project);
- const save=button(investigation.saved?"Finding retained":"Accept finding into workspace",()=>{
-  if(investigation.saved||!canRetainFollowup)return;
+ const retained=local.findings.find(f=>f.id===investigation.saved);
+ const save=button(retained?"Finding retained":"Accept finding into workspace",()=>{
+  if(local.findings.some(f=>f.id===investigation.saved)||!canRetainFollowup)return;
   if(!findingSourcesCurrent(graph,result)){renderInvestigation();return}
-  try{local=addFinding(local,{id:"finding-"+crypto.randomUUID(),goal:result.goal,finding:result.finding,model:result.model,mode:result.mode,created:new Date().toISOString(),sources:result.sources,parentId:result.parentId});investigation.saved=true;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
- });save.disabled=investigation.saved||!canRetainFollowup||!sourcesCurrent;s.append(save);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
+  try{const id="finding-"+crypto.randomUUID();local=addFinding(local,{id,goal:result.goal,finding:result.finding,model:result.model,mode:result.mode,created:new Date().toISOString(),sources:result.sources,parentId:result.parentId});investigation.saved=id;const ok=saveLocal();renderInvestigation();$("status").textContent=ok?"Finding retained in research workspace":"Finding in memory; storage unavailable"}catch(e){status.textContent=e.message}
+ });save.disabled=!!retained||!canRetainFollowup||!sourcesCurrent;s.append(save);if(retained)appendFindingContinuation(s,retained);if(!result.citations.length)s.append(note("No inspected sources; this result cannot be accepted as a sourced finding."))}
  if(!inline)renderSemantic(s);
 }
 function render(){

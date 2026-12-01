@@ -5,7 +5,7 @@ import {makeGraph} from "../site/graph.mjs";
 import {localCollection} from "../site/resources.mjs";
 import {createCommands,commandTools,createDiscoveryCommands,discoveryTools,privateScope,searchCandidates,discoveryParameters,discoveryCollection} from "../site/commands.mjs";
 import {normalizeResearch,putRelation,decodeResearch,addFinding} from "../site/research.mjs";
-import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent} from "../site/investigation.mjs";
+import {investigate,deterministicModel,ollamaEnabled,ollamaModel,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent} from "../site/investigation.mjs";
 const data=JSON.parse(readFileSync(new URL("../dist/catalog.json",import.meta.url),"utf8"));
 const privateId="12345678-1234-4234-8234-123456789abc";
 function fixture(){
@@ -224,4 +224,14 @@ test("finding source checks use exact inspected public projections rather than l
  assert.equal(findingSourcesCurrent(g,{...r,trace:[]}),false);
  assert.equal(inspectionCurrent(g,inspectedSnapshots(r)[0]),true);
  const snapshots=inspectedSnapshots(r);snapshots[0].description="Edited snapshot";assert.ok(findingSourcesCurrent(g,r));
+});
+
+test("relationship draft freshness binds the original inspected projections even after reinspection",async()=>{
+ const {g}=fixture(),a="urrt-archive-01",b="urrt-archive-02",n=g.nodes.get(a),old=n.description;
+ const steps=[{name:"nexus_compare",args:{left:a,right:b}},{name:"nexus_propose_relationship",args:{from:a,to:b,predicate:"Potential conflict",reason:"Fixture hypothesis",citations:[a,b]}},{name:"nexus_inspect",args:{id:a}},{name:"nexus_finish",args:{finding:"Compare the records.",citations:[a,b]}}];
+ let i=0;const r=await investigate({graph:g,goal:"Compare versions",model:{label:"Fixture",next:async()=>{if(i===2)n.description="Updated after draft";return steps[i++]}}});
+ assert.match(r.status,/Complete/);assert.equal(r.proposals.length,1);
+ assert.ok(findingSourcesCurrent(g,r));assert.equal(relationshipDraftCurrent(g,r.proposals[0]),false);
+ n.description=old;assert.ok(relationshipDraftCurrent(g,r.proposals[0]));
+ assert.equal(relationshipDraftCurrent(g,{...r.proposals[0],inspections:[]}),false);
 });
