@@ -43,6 +43,14 @@ try{
  assert.equal(await page.locator("#details").getByRole("button",{name:"Retrieve relationships",exact:true}).count(),0);
  await page.locator("#details").getByRole("button",{name:"Resolve supported resource",exact:true}).click();
  await page.getByText("No registered API for this URL. Open the original website in your browser.",{exact:true}).waitFor();
- assert.equal(requests.length,count);assert.deepEqual(unexpected,[]);
+ assert.equal(requests.length,count);
+ await page.getByRole("button",{name:"Discover external knowledge",exact:true}).click();
+ const directUrl="https://github.com/Fixture/Repository/blob/"+rev+"/docs/notes.md";
+ await page.getByRole("textbox",{name:"Public website URL"}).fill(directUrl);
+ await page.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ await page.locator("#details .text-preview").waitFor();
+ assert.ok((await page.locator("#details .text-preview").innerText()).includes("window.__remoteExecuted"));
+ assert.equal(requests.length,count,"Reopening a previously retrieved exact resource must not fetch its contents again");
+ assert.deepEqual(unexpected,[]);
  console.log("Website browser qualification passed: explicit URL resolution, pinned repository browsing, inert source, link-only isolation");
 }finally{await browser?.close();server.kill()}
