@@ -846,6 +846,7 @@ function adoptDiscoveryResults(provider=null){
 function addExternal(n){try{graph.ingest({nodes:[n],edges:[]});change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,...state.visible])].slice(0,LIMIT),selected:n.id,preview:n.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true,hidden:state.hidden.filter(x=>x!==n.id)})}catch(e){$("status").textContent=e.message}}
 async function resolveLink(n){
  const original=state;try{const resolved=await resolvePublicUrl(n.url);
+ if(state!==original)return;
  if(resolved.id===n.id){$("status").textContent="No registered API for this URL. Open the original website in your browser.";return}
  graph.ingest({nodes:[resolved],edges:[{from:n.id,to:resolved.id,type:"external-link",origin:"external",predicate:"Resolved public locator",source:n.url,attribution:"Explicit API URL resolution",status:"provider-reported"}]});
  if(state===original){change({view:"graph",scope:null,drillStack:[],visible:[...new Set([n.id,resolved.id,...state.visible])].slice(0,LIMIT),selected:resolved.id,preview:resolved.id,trail:[],edge:null,isolate:false,collection:"",type:"",query:"",spotlight:true});$("status").textContent="Public locator resolved to provider identity."}
@@ -865,7 +866,7 @@ function renderDiscovery(){
  const urlForm=el("form"),url=el("input"),urlStatus=el("p","","muted"),urlSubmit=el("button","Explore public URL","primary");
  url.type="url";url.required=true;url.maxLength=400;url.placeholder="https://github.com/owner/repository or public website";url.setAttribute("aria-label","Public website URL");urlSubmit.type="submit";
  urlForm.append(url,urlSubmit,urlStatus);urlForm.onsubmit=async e=>{e.preventDefault();urlSubmit.disabled=true;const original=state;urlStatus.textContent="Resolving public resource…";try{const n=await resolvePublicUrl(url.value);if(state===original&&urlForm.isConnected)addExternal(n)}catch(err){if(urlForm.isConnected)urlStatus.textContent=err.message}finally{urlSubmit.disabled=false}};
- s.append(heading("Explore a website or repository"),note("Public URLs only. Supported wiki, DOI and GitHub repository URLs are resolved through registered APIs. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links."),urlForm);
+ s.append(heading("Explore a website or repository"),note("Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links."),urlForm);
  if(discovery.recover){const id=discovery.recover;s.append(button("Retrieve saved external reference: "+id,()=>retrieve(id)))}
  const controls=el("div");controls.id="discovery-controls";s.append(controls);refreshDiscoveryControls();
 }

@@ -165,3 +165,34 @@ test("public URL resolution, versioned repository paths and outbound links are b
  assert.equal(g.nodes.get(file.id).assessment,undefined);assert.equal(can({local:true,type:"local-file"},"discover"),false);
  assert.ok(seen.every(x=>x.u.hostname!=="example.org"));
 });
+
+test("direct public resource locators preserve canonical identity and explicit retrieval boundaries",async()=>{
+ const rev="a".repeat(40),root="https://github.com/Fixture/Repository",fileUrl=root+"/blob/"+rev+"/docs/notes.md",dirUrl=root+"/tree/"+rev+"/docs";
+ const before=seen.filter(x=>x.u.pathname.includes("/contents")).length;
+ const file=await resolvePublicUrl(fileUrl),dir=await resolvePublicUrl(dirUrl);
+ assert.equal(file.id,"external:github:file/fixture/repository/"+rev+"/docs/notes.md");
+ assert.equal(dir.id,"external:github:dir/fixture/repository/"+rev+"/docs");
+ assert.equal(file.revision,rev);assert.match(file.description,/not retrieved/);assert.equal(file.previewText,undefined);
+ assert.equal(seen.filter(x=>x.u.pathname.includes("/contents")).length,before);
+ assert.equal((await resolvePublicUrl(root+"/blob/main/docs/notes.md")).provider,"web-link");
+ await assert.rejects(resolvePublicUrl(root+"/blob/"+rev+"/docs%2Fnotes.md"),/Invalid commit-pinned/);
+ await assert.rejects(resolvePublicUrl(fileUrl+"?token=secret"));
+ const batch=await expandProvider(dir.id);assert.ok(batch.nodes.some(n=>n.id===file.id));
+ const preview=await expandProvider(file.id);assert.equal(preview.nodes[0].previewText,"Inert <script>");
+ const g=makeGraph({records:{},current:[],sources:{}});g.ingest(preview);g.ingest({nodes:[file],edges:[]});
+ assert.equal(g.nodes.get(file.id).previewText,"Inert <script>");assert.doesNotMatch(g.nodes.get(file.id).description,/not retrieved/);
+ const taxon=await resolvePublicUrl("https://www.gbif.org/species/100"),book=await resolvePublicUrl("https://openlibrary.org/works/OL100W"),author=await resolvePublicUrl("https://openlibrary.org/authors/OL101A");
+ assert.equal(taxon.id,"external:gbif:100");assert.equal(book.id,"external:openlibrary:works/OL100W");assert.equal(author.id,"external:openlibrary:authors/OL101A");
+ assert.ok((await expandProvider(book.id)).edges.some(e=>e.to===author.id));
+ const original=globalThis.fetch;
+ globalThis.fetch=async (url,options)=>{
+  const u=new URL(url);if(u.pathname==="/repos/fixture/private")return response({full_name:"Fixture/Private",private:true});
+  if(u.pathname==="/repos/fixture/unknown")return response({full_name:"Fixture/Unknown"});
+  return original(url,options)
+ };
+ try{
+  await assert.rejects(resolvePublicUrl("https://github.com/Fixture/Private/blob/"+rev+"/secret.txt"),/Public repository identity unavailable/);
+  await assert.rejects(expandProvider("external:github:file/fixture/private/"+rev+"/secret.txt"),/Public repository identity unavailable/);
+  await assert.rejects(resolvePublicUrl("https://github.com/Fixture/Unknown"),/Public repository identity unavailable/);
+ }finally{globalThis.fetch=original}
+});
