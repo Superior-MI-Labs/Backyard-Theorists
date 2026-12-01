@@ -196,3 +196,23 @@ test("direct public resource locators preserve canonical identity and explicit r
   await assert.rejects(resolvePublicUrl("https://github.com/Fixture/Unknown"),/Public repository identity unavailable/);
  }finally{globalThis.fetch=original}
 });
+
+test("provider-native rules, TV and literature URLs reuse exact metadata without following relationships",async()=>{
+ const before=seen.filter(x=>/\/(references|seasons)$/.test(x.u.pathname)).length;
+ const spell=await resolvePublicUrl("https://www.dnd5eapi.co/api/2014/spells/fireball");
+ const show=await resolvePublicUrl("https://api.tvmaze.com/shows/1"),season=await resolvePublicUrl("https://api.tvmaze.com/seasons/2");
+ const paper=await resolvePublicUrl("https://europepmc.org/article/MED/100");
+ assert.equal(spell.id,"external:dnd5e:spells/fireball");assert.equal(spell.revision,"2014 SRD 5.1");
+ assert.equal(show.id,"external:tvmaze:show/1");assert.equal(season.id,"external:tvmaze:season/2");
+ assert.equal(paper.id,"external:europepmc:MED/100");
+ assert.equal(seen.filter(x=>/\/(references|seasons)$/.test(x.u.pathname)).length,before);
+ assert.equal((await resolvePublicUrl("https://www.dnd5eapi.co/api/2014/not-a-type/fixture")).provider,"web-link");
+ assert.equal((await resolvePublicUrl("https://www.tvmaze.com/shows/1/example")).provider,"web-link");
+ for(const url of ["https://api.tvmaze.com/shows/1?token=secret","https://europepmc.org/article/MED/100#private","https://www.dnd5eapi.co/api/2014/spells/fireball?token=secret"])await assert.rejects(resolvePublicUrl(url));
+ assert.ok((await expandProvider(spell.id)).edges.some(e=>e.to==="external:dnd5e:magic-schools/evocation"));
+ assert.ok((await expandProvider(show.id)).edges.some(e=>e.to===season.id));
+ assert.ok((await expandProvider(paper.id)).edges.some(e=>e.to==="external:europepmc:MED/101"));
+ await assert.rejects(resolvePublicUrl("https://api.tvmaze.com/shows/999"),/Unexpected TVmaze identity/);
+ await assert.rejects(resolvePublicUrl("https://www.dnd5eapi.co/api/2014/spells/unknown"),/Unexpected provider identity/);
+ await assert.rejects(resolvePublicUrl("https://europepmc.org/article/PPR/PPR999"),/Article unavailable/);
+});
