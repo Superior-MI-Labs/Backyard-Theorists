@@ -31,6 +31,11 @@ globalThis.fetch=async (url,options)=>{
   if(u.pathname==="/search/shows")return response([{show}]);
   if(u.pathname==="/shows/1/seasons")return response([{id:2,number:1,name:"First season"}]);
   if(u.pathname==="/seasons/2")return response({id:2,number:1,_links:{show:{href:"https://api.tvmaze.com/shows/1",name:"Fixture show"}}});
+  if(u.pathname==="/seasons/2/episodes")return response(Array.from({length:25},(_,i)=>({id:100+i,season:1,number:i+1,name:"Fixture episode "+(i+1),airdate:"2025-01-01",runtime:42,summary:"<script>Excluded episode markup</script>"})));
+  if(u.pathname==="/episodes/100")return response({id:100,season:1,number:1,name:"Fixture episode 1",airdate:"2025-01-01",runtime:42,summary:"<script>Excluded episode markup</script>",...(u.searchParams.get("embed")==="show"?{_embedded:{show}}:{})});
+  if(u.pathname==="/seasons/3")return response({id:3,number:2,_links:{show:{href:"https://api.tvmaze.com/shows/1",name:"Fixture show"}}});
+  if(u.pathname==="/seasons/3/episodes")return new Response("Unavailable",{status:503});
+
   return response(show);
  }
  if(u.hostname==="api.gbif.org"){
@@ -260,4 +265,23 @@ test("retrieved public file references become inert bounded link nodes with revi
   assert.ok(!JSON.stringify(b.edges).includes("token=secret"));assert.ok(calls.every(u=>u.origin==="https://api.github.com"));
   const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(b);assert.equal(graph.neighbors(id).length,4);
  }finally{globalThis.fetch=original}
+});
+
+test("television seasons expose bounded episode resources with independent exact identities",async()=>{
+ const id="external:tvmaze:episode/100";
+ const before=seen.length,episode=await resolvePublicUrl("https://api.tvmaze.com/episodes/100");
+ assert.equal(episode.id,id);assert.equal(episode.resourceKind,"episode");assert.equal(episode.url,"https://api.tvmaze.com/episodes/100");
+ assert.equal(seen.length,before+1);assert.equal(seen.at(-1).u.search,"");
+ assert.ok(episode.properties.some(p=>p.property==="Runtime (minutes)"&&p.value==="42"));
+ assert.ok(!JSON.stringify(episode).includes("Excluded episode markup"));
+ const season=await expandProvider("external:tvmaze:season/2");assert.equal(season.truncated,true);assert.equal(season.edges.length,20);
+ assert.equal(season.edges.filter(e=>e.predicate==="Has episode").length,19);
+ assert.ok(season.edges.some(e=>e.to===id));assert.ok(season.edges.some(e=>e.to==="external:tvmaze:show/1"));
+ const detail=await expandProvider(id);assert.equal(detail.root,id);assert.equal(detail.edges[0].predicate,"Episode of series");assert.equal(detail.edges[0].to,"external:tvmaze:show/1");
+ assert.ok(seen.some(x=>x.u.pathname==="/episodes/100"&&x.u.searchParams.get("embed")==="show"));
+ const g=makeGraph({records:{},current:[],sources:{}});g.ingest(season);g.ingest(detail);assert.equal(g.nodes.get(id).resourceKind,"episode");assert.ok(g.neighbors(id).some(v=>v.node.id==="external:tvmaze:season/2"));
+ const unavailable=await expandProvider("external:tvmaze:season/3");assert.equal(unavailable.truncated,true);assert.match(unavailable.nodes[0].partialReason,/Episode list unavailable/);assert.ok(unavailable.edges.some(e=>e.to==="external:tvmaze:show/1"));
+ await assert.rejects(resolvePublicUrl("https://api.tvmaze.com/episodes/999"),/Unexpected TVmaze identity/);
+ await assert.rejects(resolvePublicUrl("https://api.tvmaze.com/episodes/100?token=secret"));
+ assert.equal(parseExternal("external:tvmaze:episode/0"),null);
 });
