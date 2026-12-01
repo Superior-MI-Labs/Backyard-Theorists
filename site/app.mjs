@@ -874,7 +874,7 @@ function publicUrlForm({compact=false}={}){
   catch(err){if(active())urlStatus.textContent=err.message}
   finally{urlSubmit.disabled=false;url.disabled=false}
  };
- const guidance="Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links.";
+ const guidance="Public URLs only. Supported wiki, DOI, GBIF species, Open Library work/author, Europe PMC article, TVmaze API show/season, D&D 2014 API resource and GitHub repository URLs resolve through registered APIs. GitHub file and directory links must specify a full commit SHA; retrieve their contents separately. Other HTTPS links become link-only nodes, with no automatic fetch. Public references may be saved or exported; do not enter private or token-bearing links.";
  section.append(compact?el("h3","Explore a public URL"):heading("Explore a website or repository"),note(compact?"Enter a public URL to add it to this canvas. Unsupported sites remain link-only. Never enter private or token-bearing links.":guidance),urlForm);return section;
 }
 function renderDiscovery(){
