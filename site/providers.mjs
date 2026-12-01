@@ -105,14 +105,29 @@ function githubChild(owner,repo,rev,v){
  if(!repoKey(key))return null;
  return item("github",key,v.name||v.path,v.type==="dir"?"Repository directory":"Repository file · "+(Number.isSafeInteger(v.size)?v.size+" bytes":"size unavailable"),{resourceKind:v.type==="dir"?"directory":"file",revision:rev,properties:[{property:"Path",value:text(v.path,400)},{property:"Git object",value:text(v.sha,40)},{property:"Bytes",value:String(v.size??"Not supplied")} ]})
 }
+async function publicRepository(owner,repo){
+ const v=await request(github+"/repos/"+owner+"/"+repo);
+ if(v.private!==false||String(v.full_name||"").toLowerCase()!==owner+"/"+repo)throw Error("Public repository identity unavailable");
+ return v;
+}
+const githubPathReference=(key)=>{const [kind,,,rev,...path]=key.split("/");return item("github",key,decodeURIComponent(path.at(-1)),"Commit-pinned repository locator; path contents not retrieved",{resourceKind:kind==="dir"?"directory":"file",revision:rev})};
+async function taxonomyRecord(key){const v=await request(gbif+"/"+key);if(String(v.key)!==key)throw Error("Unexpected taxonomy identity");return v}
+async function libraryRecord(key){const v=await request(openlibrary+"/"+key+".json");if(String(v.key||"").replace(/^\//,"")!==key)throw Error("Unexpected catalog identity");return v}
 const webNode=url=>item("web-link",encodeURIComponent(url),new URL(url).hostname+new URL(url).pathname,"External HTTPS link; page not retrieved",{resourceKind:"webpage"});
 export async function resolvePublicUrl(value){
  // Only explicit public URL entry; no arbitrary HTTP requests, URL forwarding or credential access.
  const raw=String(value||"").trim();let u;try{u=new URL(raw)}catch{throw Error("Enter a public HTTPS URL")}
  if(u.protocol!=="https:"||u.username||u.password||u.port)throw Error("Only public HTTPS URLs without credentials are supported");
  if(u.hostname==="github.com"&&!u.search&&!u.hash){
-  const parts=u.pathname.split("/").filter(Boolean);
-  if(parts.length===2&&parts.every(repoPart)){const v=await request(github+"/repos/"+parts.map(encodeURIComponent).join("/"));if(v.private||String(v.full_name||"").toLowerCase()!==parts.join("/").toLowerCase())throw Error("Public repository identity unavailable");return githubNode(v)}
+  const parts=u.pathname.split("/").slice(1);if(parts.at(-1)==="")parts.pop();
+  const [owner,repo,kind,rev,...path]=parts;
+  if(parts.length===2&&parts.every(repoPart))return githubNode(await publicRepository(owner.toLowerCase(),repo.toLowerCase()));
+  if(repoPart(owner)&&repoPart(repo)&&["blob","tree"].includes(kind)&&sha(rev)&&path.length){
+   const key=(kind==="blob"?"file":"dir")+"/"+owner.toLowerCase()+"/"+repo.toLowerCase()+"/"+rev+"/"+path.join("/");
+   if(!repoKey(key))throw Error("Invalid commit-pinned repository path");
+   await publicRepository(owner.toLowerCase(),repo.toLowerCase());
+   return githubPathReference(key);
+  }
  }
  for(const [provider,p] of Object.entries(PROVIDERS)){
   if(p.adapter!=="mediawiki"||u.origin!==new URL(p.endpoint).origin)continue;
@@ -124,6 +139,12 @@ export async function resolvePublicUrl(value){
  }
  if(u.hostname==="www.wikidata.org"&&!u.search&&!u.hash&&/^\/wiki\/Q[1-9]\d*$/.test(u.pathname)){const k=u.pathname.split("/").at(-1),v=await wdCall({action:"wbgetentities",ids:k,props:"labels|descriptions|info",languages:"en"});if(!v.entities?.[k]||v.entities[k].missing!==undefined)throw Error("Wikidata entity unavailable");return wdNode(v.entities[k],k)}
  if(u.hostname==="doi.org"&&!u.search&&!u.hash){const k=decodeURIComponent(u.pathname.slice(1)).toLowerCase();if(doi(k)){const v=await request(crossref+"/"+k.split("/").map(encodeURIComponent).join("/"));if(String(v.message?.DOI||"").toLowerCase()!==k)throw Error("DOI unavailable");return crossrefNode(v.message)}}
+ if(!u.search&&!u.hash){
+  const taxonomy=/^\/species\/([1-9]\d*)\/?$/.exec(u.pathname);
+  if(u.origin==="https://www.gbif.org"&&taxonomy&&numericKey(taxonomy[1]))return gbifNode(await taxonomyRecord(taxonomy[1]));
+  const library=/^\/(works\/OL[1-9]\d*W|authors\/OL[1-9]\d*A)\/?$/.exec(u.pathname);
+  if(u.origin===openlibrary&&library)return olNode(library[1],await libraryRecord(library[1]));
+ }
  const url=webUrl(raw);if(!url||!webKey(encodeURIComponent(url)))throw Error("Unsupported public URL. Generic links must not contain credentials, query parameters, fragments or local addresses.");
  return webNode(url)
 }
@@ -261,7 +282,7 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:false}
  }
  if(provider==="gbif"){
-  const v=await request(gbif+"/"+key);if(String(v.key)!==key)throw Error("Unexpected taxonomy identity");
+  const v=await taxonomyRecord(key);
   const root=gbifNode(v),nodes=[root],edges=[];
   for(const [field,label,name] of [["parentKey","Parent taxon",v.parent],["acceptedKey","Accepted taxon",v.accepted],["genusKey","Genus",v.genus],["familyKey","Family",v.family],["orderKey","Order",v.order],["classKey","Class",v.class],["phylumKey","Phylum",v.phylum],["kingdomKey","Kingdom",v.kingdom]]){
    const k=String(v[field]);if(!numericKey(k)||k===key)continue;
@@ -295,7 +316,7 @@ export async function expandProvider(id){
   return {root:id,nodes,edges,truncated:partial}
  }
  if(provider==="openlibrary"){
-  const v=await request(openlibrary+"/"+key+".json");if(String(v.key||"").replace(/^\//,"")!==key)throw Error("Unexpected catalog identity");
+  const v=await libraryRecord(key);
   const root=olNode(key,v),nodes=[root],edges=[];
   if(key.startsWith("works/")){
    for(const a of (v.authors||[]).slice(0,MAX_NEIGHBORS)){const k=String(a.author?.key||a.key||"").replace(/^\//,"");if(!olKey(k)||!k.startsWith("authors/"))continue;
@@ -312,11 +333,11 @@ export async function expandProvider(id){
   const [kind,owner,repo,rev,...path]=key.split("/"),base=github+"/repos/"+owner+"/"+repo;
   let root,commit=rev;
   if(kind==="repo"){
-   const v=await request(base);if(v.private||String(v.full_name||"").toLowerCase()!==owner+"/"+repo)throw Error("Repository identity changed or unavailable");
+   const v=await publicRepository(owner,repo);
    root=githubNode(v);if(!v.default_branch)throw Error("Repository has no default branch");
    const branch=await request(base+"/branches/"+encodeURIComponent(v.default_branch));commit=branch.commit?.sha;if(!sha(commit))throw Error("Unable to resolve repository revision");
    root.revision=commit;
-  }else root=item("github",key,decodeURIComponent(path.at(-1)),kind==="dir"?"Repository directory":"Repository file",{resourceKind:kind==="dir"?"directory":"file",revision:commit});
+  }else {await publicRepository(owner,repo);root=githubPathReference(key);root.description=kind==="dir"?"Repository directory":"Repository file"}
   const data=await request(base+"/contents"+(path.length?"/"+path.join("/"):"")+"?"+new URLSearchParams({ref:commit}));
   const nodes=[root],edges=[];
   if(kind==="file"){
