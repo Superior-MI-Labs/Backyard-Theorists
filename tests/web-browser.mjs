@@ -7,9 +7,11 @@ let browser;
 try{
  for(let i=0;i<50;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,150))}
  browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
- const page=await browser.newPage(),unexpected=[],requests=[];
+ const page=await browser.newPage(),unexpected=[],requests=[],videoRequests=[];
  await page.route("**/*",route=>{
   const u=new URL(route.request().url());if(u.origin===new URL(origin).origin)return route.continue();
+  if(u.origin==="https://www.youtube.com"&&u.pathname==="/oembed"){videoRequests.push(u.href);return route.fulfill({json:{type:"video",title:"Fixture video",author_name:"Fixture creator",author_url:"https://www.youtube.com/@fixture",html:"<script>window.__remoteExecuted=true</script>"},headers:{"access-control-allow-origin":"*"}})}
+  if(u.origin==="https://www.youtube-nocookie.com"&&u.pathname==="/embed/M7lc1UVf-VE"){videoRequests.push(u.href);return route.fulfill({contentType:"text/html",body:"<!doctype html><title>Fixture player</title>"})}
   if(u.hostname!=="api.github.com"){unexpected.push(u.href);return route.abort()}
   requests.push(u.href);let json;
   if(u.pathname.toLowerCase()==="/repos/fixture/repository")json={full_name:"Fixture/Repository",id:123,private:false,default_branch:"main",license:{spdx_id:"MIT"}};
@@ -25,10 +27,10 @@ try{
  await page.getByRole("button",{name:"Explore public URL",exact:true}).click();
  await page.locator('[data-node="external:github:repo/fixture/repository"]').waitFor();
  await page.locator("#details").getByRole("button",{name:"Retrieve relationships",exact:true}).click();
- const dir=page.locator('[data-node="external:github:dir/fixture/repository/'+rev+'/docs"]');await dir.waitFor();
+ const dir=page.locator('[data-node="external:github:dir/fixture/repository/'+rev+'/docs"]');await dir.waitFor();assert.equal(await dir.getAttribute("data-icon"),"folder");
  await page.getByRole("button",{name:"Fit",exact:true}).click();await dir.locator("circle").nth(1).click();
  await page.locator("#details").getByRole("button",{name:"Retrieve relationships",exact:true}).click();
- const file=page.locator('[data-node="external:github:file/fixture/repository/'+rev+'/docs/notes.md"]');await file.waitFor();
+ const file=page.locator('[data-node="external:github:file/fixture/repository/'+rev+'/docs/notes.md"]');await file.waitFor();assert.equal(await file.getAttribute("data-icon"),"file");assert.equal(await file.locator(".node-type").textContent(),"Markdown");
  await page.getByRole("button",{name:"Fit",exact:true}).click();await file.locator("circle").nth(1).click();
  await page.locator("#details").getByRole("button",{name:"Retrieve file preview",exact:true}).click();
  await page.locator("#details .text-preview").waitFor();
@@ -79,6 +81,21 @@ try{
  await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
  await page.locator('[data-node="external:github:repo/fixture/delayed"]').waitFor();
  await graphSearch.waitFor({state:"hidden"});
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await graphSearch.getByRole("textbox",{name:"Public website URL"}).fill("https://www.youtube.com/watch?v=M7lc1UVf-VE");
+ await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ const video=page.locator('[data-node="external:youtube:M7lc1UVf-VE"]');await video.waitFor();assert.equal(await video.getAttribute("data-icon"),"film");
+ assert.equal(videoRequests.length,0);
+ const details=page.locator("#details");await details.getByRole("button",{name:"Retrieve video metadata and creator",exact:true}).click();
+ const creator=page.locator('[data-node="external:web-link:'+encodeURIComponent("https://www.youtube.com/@fixture")+'"]');
+ await creator.waitFor();assert.equal(await creator.getAttribute("data-icon"),"user");
+ assert.equal(await video.locator("title").textContent(),"Fixture video");assert.equal(videoRequests.length,1);
+ assert.equal(await details.locator("iframe").count(),0);
+ const playerLoaded=page.waitForResponse("https://www.youtube-nocookie.com/embed/M7lc1UVf-VE");
+ await details.getByRole("button",{name:"Load YouTube player",exact:true}).click();await playerLoaded;
+ assert.equal(await details.locator("iframe").getAttribute("src"),"https://www.youtube-nocookie.com/embed/M7lc1UVf-VE");
+ await details.getByRole("button",{name:"Close YouTube player",exact:true}).click();assert.equal(await details.locator("iframe").count(),0);
+ assert.equal(await page.evaluate(()=>window.__remoteExecuted),undefined);
  assert.deepEqual(unexpected,[]);
  console.log("Website browser qualification passed: explicit URL resolution, pinned repository browsing, inert source, link-only isolation");
 }finally{await browser?.close();server.kill()}

@@ -25,6 +25,18 @@ function webUrl(value){
  return u.href
  }catch{return null}
 }
+const videoId=k=>typeof k==="string"&&/^[A-Za-z0-9_-]{11}$/.test(k);
+const youtube="https://www.youtube.com";
+function youtubeVideo(u){
+ if(![youtube,"https://youtube.com","https://m.youtube.com","https://youtu.be"].includes(u.origin)||u.hash)return null;
+ const keys=[...u.searchParams.keys()];
+ if(keys.some(k=>!["v","t","start","si","feature","list","index"].includes(k))||new Set(keys).size!==keys.length)return null;
+ let id;
+ if(u.origin==="https://youtu.be"){if(u.searchParams.has("v"))return null;id=/^\/([A-Za-z0-9_-]{11})\/?$/.exec(u.pathname)?.[1]}
+ else if(u.pathname==="/watch")id=u.searchParams.get("v");
+ else if(!u.searchParams.has("v"))id=/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})\/?$/.exec(u.pathname)?.[1];
+ return videoId(id)?id:null
+}
 function webKey(k){try{const url=decodeURIComponent(k);return encodeURIComponent(url)===k&&webUrl(url)===url&&k.length<=650}catch{return false}}
 const githubSource=k=>{const [kind,owner,repo,rev,...path]=k.split("/"),base="https://github.com/"+owner+"/"+repo;return kind==="repo"?base:base+"/"+(kind==="dir"?"tree":"blob")+"/"+rev+"/"+path.join("/")};
 
@@ -49,6 +61,7 @@ export const PROVIDERS={
  europepmc:{label:"Europe PMC",license:"Bibliographic metadata only; linked article rights vary",scope:"Life sciences · literature and citations",home:"https://europepmc.org/",endpoint:epmc,adapter:"europepmc",valid:epmcKey,source:key=>"https://europepmc.org/article/"+key},
  openlibrary:{label:"Open Library",license:"Bibliographic metadata; linked works and covers have separate rights",scope:"Books · authors and literary works",home:openlibrary+"/",endpoint:openlibrary,adapter:"openlibrary",valid:olKey,source:key=>openlibrary+"/"+key},
  github:{label:"GitHub public repositories",license:"Repository-specific license; metadata and bounded source excerpts",scope:"Software · public repositories and versioned files",home:"https://github.com/",endpoint:github,adapter:"github",valid:repoKey,source:githubSource,revisionSource:(rev,key)=>key.startsWith("repo/")&&sha(rev)?githubSource(key)+"/tree/"+rev:githubSource(key)},
+ youtube:{label:"YouTube",license:"Video and metadata rights remain with their respective owners; playback via official player",scope:"Public video locator and explicitly retrieved oEmbed metadata",home:youtube+"/",endpoint:youtube+"/oembed",adapter:"youtube",searchable:false,valid:videoId,source:key=>youtube+"/watch?v="+key},
  "web-link":{label:"Public web reference",license:"Linked site rights apply; no page content retrieved",scope:"Public HTTPS locator · link only",home:"https://www.wikimedia.org/",endpoint:wd,adapter:"link",searchable:false,valid:webKey,source:key=>decodeURIComponent(key)},
  tvmaze:{label:"TVmaze",license:"CC BY-SA · TVmaze attribution; metadata only",scope:"Television · shows and seasons",home:"https://www.tvmaze.com/",endpoint:tvmaze,adapter:"tvmaze",valid:key=>/^(show|season)\/[1-9]\d*$/.test(key)&&numericKey(key.split("/")[1]),source:key=>"https://api.tvmaze.com/"+(key.startsWith("show/")?"shows/":"seasons/")+key.split("/")[1]}
 };
@@ -128,11 +141,19 @@ async function literatureRecord(key){
   if(!match)throw Error("Article unavailable for "+key);
   return {match,searchOnly};
 }
+const youtubeNode=key=>item("youtube",key,"YouTube video · "+key,"Video locator only; metadata not retrieved",{resourceKind:"video"});
+export function youtubeEmbed(n){
+ const p=parseExternal(n?.id);return !n?.local&&n?.visibility!=="session-private"&&p?.provider==="youtube"&&n.provider==="youtube"&&n.key===p.key?"https://www.youtube-nocookie.com/embed/"+p.key:null
+}
+function youtubeAuthor(value){
+ try{const u=new URL(value);if(![youtube,"https://youtube.com"].includes(u.origin)||u.username||u.password||u.search||u.hash||!/^\/(?:channel\/UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9_.-]{1,100}|(?:user|c)\/[A-Za-z0-9_.-]{1,100})\/?$/.test(u.pathname))return null;return youtube+u.pathname.replace(/\/$/,"")}catch{return null}
+}
 const webNode=url=>item("web-link",encodeURIComponent(url),new URL(url).hostname+new URL(url).pathname,"External HTTPS link; page not retrieved",{resourceKind:"webpage"});
 export async function resolvePublicUrl(value){
  // Only explicit public URL entry; no arbitrary HTTP requests, URL forwarding or credential access.
  const raw=String(value||"").trim();let u;try{u=new URL(raw)}catch{throw Error("Enter a public HTTPS URL")}
  if(u.protocol!=="https:"||u.username||u.password||u.port)throw Error("Only public HTTPS URLs without credentials are supported");
+ const video=youtubeVideo(u);if(video)return youtubeNode(video);
  if(u.hostname==="github.com"&&!u.search&&!u.hash){
   const parts=u.pathname.split("/").slice(1);if(parts.at(-1)==="")parts.pop();
   const [owner,repo,kind,rev,...path]=parts;
@@ -364,6 +385,19 @@ export async function expandProvider(id){
   if(!Array.isArray(data))throw Error("Directory unavailable");
   for(const entry of data.slice(0,MAX_NEIGHBORS)){const prefix=path.length?path.map(decodeURIComponent).join("/")+"/":"";if(typeof entry.path!=="string"||!entry.path.startsWith(prefix)||entry.path.slice(prefix.length).includes("/"))continue;const n=githubChild(owner,repo,commit,entry);if(!n)continue;nodes.push(n);edges.push(link(id,n.id,"Repository contains",githubSource(key),{revision:commit}))}
   return {root:id,nodes,edges,truncated:data.length>MAX_NEIGHBORS}
+ }
+ if(provider==="youtube"){
+  const root=youtubeNode(key),nodes=[root],edges=[];
+  const data=await request(youtube+"/oembed?"+new URLSearchParams({url:root.url,format:"json"}));
+  if(data.type!=="video"||typeof data.title!=="string"||!data.title.trim())throw Error("Video metadata unavailable");
+  root.label=text(data.title,180);root.description="YouTube video · public oEmbed metadata (not a transcript or video analysis)";
+  root.properties=[{property:"Video ID",value:key},{property:"Creator (provider-reported)",value:text(data.author_name,180)}];
+  const author=youtubeAuthor(data.author_url);
+  if(author&&webKey(encodeURIComponent(author))){
+   const n=webNode(author);n.label=text(data.author_name,180)||n.label;n.resourceKind="channel";n.description="Creator URL reported by YouTube oEmbed; channel contents not retrieved";nodes.push(n);
+   edges.push(link(id,n.id,"Creator link reported by YouTube",root.url))
+  }
+  return {root:id,nodes,edges,truncated:true}
  }
  if(provider==="web-link")return {nodes:[webNode(decodeURIComponent(key))],edges:[],truncated:false};
  throw Error("Unsupported provider")

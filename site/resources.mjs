@@ -9,6 +9,19 @@ const formats={
  docx:["Document",null],doc:["Document",null],odt:["Document",null],xlsx:["Spreadsheet",null],pptx:["Document",null],zip:["Archive",null]
 };
 export function fileFormat(name){const [format,mime]=(Object.hasOwn(formats,String(name).split(".").at(-1).toLowerCase())?formats[String(name).split(".").at(-1).toLowerCase()]:["File",null]);return {format,mime}}
+// Presentation only: file kind never grants viewer or retrieval authority.
+export function resourcePresentation(n){
+ if(!n)return null;
+ if(n.external&&n.resourceKind==="repository")return {label:"Repository",icon:"repository"};
+ if(n.external&&n.resourceKind==="directory")return {label:"Directory",icon:"folder"};
+ if(n.external&&n.resourceKind==="video")return {label:"Video",icon:"film"};
+ if(n.external&&n.resourceKind==="channel")return {label:"Channel",icon:"user"};
+ if(n.external&&n.resourceKind==="webpage")return {label:"Website",icon:"globe"};
+ if(!["material","local-file"].includes(n.type)&&!(n.external&&n.resourceKind==="file"))return null;
+ const name=n.label||"",ext=name.split(".").at(-1).toLowerCase(),format=n.format||fileFormat(name).format;
+ const icon=format==="Image"?"image":format==="Video"?"film":format==="Audio"?"audio":["Dataset","Spreadsheet"].includes(format)?"table":/^(?:js|mjs|cjs|ts|tsx|jsx|py|css|html|htm|xml|json|yaml|yml|rs|go|c|h|cpp|java|sh|sql|toml)$/.test(ext)?"code":"file";
+ return {label:format,icon};
+}
 // Published assets are restricted by the canonical publication pipeline.
 // Local resources additionally support browser-safe media and inert text.
 const publishedExtensions=new Set(["pdf","png","jpg","jpeg","webp","gif","txt","md","csv"]);

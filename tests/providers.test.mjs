@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {searchProvider,expandProvider,parseExternal,externalId,providerSource,PROVIDERS,resolvePublicUrl} from "../site/providers.mjs";
+import {searchProvider,expandProvider,parseExternal,externalId,providerSource,PROVIDERS,resolvePublicUrl,youtubeEmbed} from "../site/providers.mjs";
 import {makeGraph,drillMembers} from "../site/graph.mjs";
 import {can} from "../site/capabilities.mjs";
 const response=x=>new Response(JSON.stringify(x),{headers:{"content-type":"application/json"}});
@@ -215,4 +215,27 @@ test("provider-native rules, TV and literature URLs reuse exact metadata without
  await assert.rejects(resolvePublicUrl("https://api.tvmaze.com/shows/999"),/Unexpected TVmaze identity/);
  await assert.rejects(resolvePublicUrl("https://www.dnd5eapi.co/api/2014/spells/unknown"),/Unexpected provider identity/);
  await assert.rejects(resolvePublicUrl("https://europepmc.org/article/PPR/PPR999"),/Article unavailable/);
+});
+
+test("YouTube aliases share a video identity and retrieval exposes only provider-reported creator metadata",async()=>{
+ const key="M7lc1UVf-VE",url="https://www.youtube.com/watch?v="+key,before=seen.length;
+ const nodes=await Promise.all([url,"https://youtu.be/"+key+"?si=fixture","https://www.youtube.com/shorts/"+key,"https://m.youtube.com/watch?v="+key+"&t=10"].map(resolvePublicUrl));
+ assert.ok(nodes.every(n=>n.id==="external:youtube:"+key&&n.url===url&&n.resourceKind==="video"));
+ assert.equal(seen.length,before);assert.ok(can(nodes[0],"retrieve"));assert.equal(youtubeEmbed(nodes[0]),"https://www.youtube-nocookie.com/embed/"+key);
+ assert.equal(youtubeEmbed({...nodes[0],key:"wrong"}),null);
+ await assert.rejects(resolvePublicUrl(url+"&token=secret"));await assert.rejects(resolvePublicUrl(url+"&v="+key));
+ assert.equal((await resolvePublicUrl("https://example.org/shorts/"+key)).provider,"web-link");
+ const original=globalThis.fetch;let calls=[];
+ globalThis.fetch=async (url,options)=>{const u=new URL(url);calls.push({u,options});return response({type:"video",title:"Fixture video",author_name:"Fixture creator",author_url:"https://www.youtube.com/@fixture",html:"<script>Never execute</script>",thumbnail_url:"https://untrusted.example/image"})};
+ try{
+  const result=await expandProvider(nodes[0].id);
+  assert.equal(result.root,nodes[0].id);assert.equal(result.nodes[0].label,"Fixture video");assert.equal(result.nodes[1].resourceKind,"channel");assert.equal(result.edges[0].predicate,"Creator link reported by YouTube");assert.equal(result.truncated,true);
+  assert.equal(calls.length,1);assert.equal(calls[0].u.origin,"https://www.youtube.com");assert.equal(calls[0].u.pathname,"/oembed");assert.equal(calls[0].u.searchParams.get("url"),url);assert.equal(calls[0].options.credentials,"omit");
+  assert.ok(!JSON.stringify(result).includes("Never execute"));assert.ok(!JSON.stringify(result).includes("untrusted.example"));
+  const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(result);graph.ingest({nodes:[nodes[0]],edges:[]});assert.equal(graph.nodes.get(nodes[0].id).label,"Fixture video");
+  globalThis.fetch=async()=>response({type:"video",title:"Another fixture",author_url:"https://evil.example/@fixture",html:"ignored"});
+  const unsafe=await expandProvider("external:youtube:AAAAAAAAAAA");assert.equal(unsafe.edges.length,0);
+  globalThis.fetch=async()=>new Response("Not available",{status:404});
+  await assert.rejects(expandProvider("external:youtube:BBBBBBBBBBB"),/404/);
+ }finally{globalThis.fetch=original}
 });
