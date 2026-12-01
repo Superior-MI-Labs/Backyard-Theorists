@@ -1,7 +1,7 @@
 import {derivedKind,readDerived} from "./derived-content.mjs";
 import {canIndex,extractContent,contentBudget,officeKind,transcriptKind} from "./content.mjs";
 import {listReferences,rememberFile,verifyReference,reopenHandle,forgetReference,supportsHandles} from "./file-references.mjs";
-import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets} from "./resources.mjs";
+import {localCollection,previewBlob,isLocalId,hasLocalState,LOCAL_LIMIT,resourceViewer,thumbnailEligible,thumbnailTargets,resourcePresentation} from "./resources.mjs";
 import {can,canNavigate,NAVIGATION} from "./capabilities.mjs";
 import {publicNode,privateScope,searchCandidates,discoveryParameters,discoveryCollection,createCommands} from "./commands.mjs";
 import {accountAction} from "./live-account.mjs";
@@ -10,7 +10,7 @@ import {localEmbeddingModel,HOSTED_MODELS,analyzeImage} from "./models.mjs";
 import {MODES} from "./investigation-modes.mjs";
 import {investigate,deterministicModel,ollamaModel,ollamaEnabled,hostedModel,navigationAvailable,inspectionCurrent,inspectedSnapshots,findingSourcesCurrent,relationshipDraftCurrent} from "./investigation.mjs";
 import {connectorImportEnabled,readSnapshot} from "./connector-snapshot.mjs";
-import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl} from "./providers.mjs";
+import {PROVIDERS,parseExternal,searchProvider,expandProvider,providerSource,resolvePublicUrl,youtubeEmbed} from "./providers.mjs";
 import {normalizeResearch,canvasState,saveCanvas,addCitation,decodeResearch,citationText,missingExternal,putRelation,PRIVATE_PREDICATES,addFinding} from "./research.mjs";
 import {makeGraph,branchView,previewLayout,layout,groupedLayout,relationGroup,drillMembers,TYPES,REL,LENSES,LIMIT,workId,authorId,topicId,assetId,directionalNode,revealPoint} from "./graph.mjs";
 const $=id=>document.getElementById(id);
@@ -18,7 +18,7 @@ const NS="http://www.w3.org/2000/svg";
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const svg=(tag,attrs={},text)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;return n};
 const ICONS={
- folder:"M3 5h7l3 3h8v13H3z",film:"M3 3h18v18H3z M7 3v18 M17 3v18 M3 8h4 M3 16h4 M17 8h4 M17 16h4",audio:"M9 18V5l11-2v13 M9 18a3 3 0 1 1-3-3h3 M20 16a3 3 0 1 1-3-3h3",
+ repository:"M5 3h14v18H5z M8 3v18 M11 7h5 M11 11h5",code:"M5 2h10l4 4v16H5z M15 2v5h4 M10 11l-2 3 2 3 M14 11l2 3-2 3",folder:"M3 5h7l3 3h8v13H3z",film:"M3 3h18v18H3z M7 3v18 M17 3v18 M3 8h4 M3 16h4 M17 8h4 M17 16h4",audio:"M9 18V5l11-2v13 M9 18a3 3 0 1 1-3-3h3 M20 16a3 3 0 1 1-3-3h3",
  globe:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2c-7 6-7 14 0 20 M12 2c7 6 7 14 0 20",
  orbit:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M4 17L20 7 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
  history:"M3 11a9 9 0 1 1 3 7 M3 5v6h6 M12 7v5l4 2",
@@ -33,8 +33,8 @@ const ICONS={
  measurement:"M3 19a9 9 0 1 1 18 0z M12 14l4-5 M6 16h1 M12 7v1 M18 16h-1"
 };
 function icon(kind,color){const n=svg("svg",{viewBox:"0 0 24 24",class:"glyph","aria-hidden":"true"});if(color)n.style.color=color;n.append(svg("path",{d:ICONS[kind]||ICONS.file}));return n}
-const appearance=n=>n.type==="claim"&&n.assessment?.assessment==="reference-value"?{label:"Reference value",color:"#54e6cf",icon:"measurement"}:n.type==="claim"&&n.assessment?.assessment==="defined-exact"?{label:"Exact definition",color:"#54e6cf",icon:"measurement"}:TYPES[n.type];
-function nodeIcon(n){return n.type==="material"||n.type==="local-file"?(n.format==="Image"?"image":n.format==="Dataset"?"table":n.format==="Video"?"film":n.format==="Audio"?"audio":"file"):appearance(n).icon}
+const appearance=n=>n.type==="claim"&&n.assessment?.assessment==="reference-value"?{label:"Reference value",color:"#54e6cf",icon:"measurement"}:n.type==="claim"&&n.assessment?.assessment==="defined-exact"?{label:"Exact definition",color:"#54e6cf",icon:"measurement"}:n.external&&resourcePresentation(n)?{...TYPES[n.type],...resourcePresentation(n)}:TYPES[n.type];
+function nodeIcon(n){return resourcePresentation(n)?.icon||appearance(n).icon}
 const button=(text,action,cls)=>{const b=el("button",text,cls);b.type="button";b.onclick=action;return b};
 const anchor=(text,url,cls)=>{const a=el("a",text,cls);a.href=url;return a};
 const note=t=>el("p",t,"notice");
@@ -282,9 +282,19 @@ function relationRow(e,id){
  const n=graph.nodes.get(e.from===id?e.to:e.from),b=button("",()=>selectNode(n.id),"node-link");
  b.append(icon(nodeIcon(n),appearance(n).color));const t=el("span",null,"row-text");t.append(el("span",n.label,"label"),el("small",(e.predicate||REL[e.type]?.label||e.type)+" · "+(e.status||e.origin)));b.append(t);return b
 }
+function appendYouTubePlayer(parent,n){
+ const src=youtubeEmbed(n);if(!src)return;
+ const panel=el("div",null,"resource-quick-preview"),control=button("Load YouTube player",()=>toggle(true)),body=el("div");control.setAttribute("aria-expanded","false");
+ function toggle(open){
+  body.replaceChildren();control.textContent=open?"Close YouTube player":"Load YouTube player";control.setAttribute("aria-expanded",String(open));control.onclick=()=>toggle(!open);
+  if(open){const frame=el("iframe");frame.title="YouTube video player";frame.referrerPolicy="strict-origin-when-cross-origin";frame.allowFullscreen=true;frame.allow="encrypted-media; picture-in-picture; fullscreen";frame.style.width="100%";frame.style.minHeight="200px";frame.style.border="0";frame.src=src;body.append(frame)}
+ }
+ panel.append(note("Loading the official player contacts YouTube. Playback is not automatic; if embedding is blocked, open the original source."),control,body);parent.append(panel);
+}
 function provenance(parent,n){
  if(n.external){parent.append(note("External knowledge · provider-reported, not independently verified or published by Backyard Theorists."));if(n.partialReason)parent.append(note(n.partialReason));info(parent,"Provider",PROVIDERS[n.provider].label);info(parent,"Context",n.scope);info(parent,"License / attribution",n.license);info(parent,"Retrieved",n.retrieved);if(n.revision)info(parent,"Revision / edition",String(n.revision));if(n.metadataUpdated)info(parent,"Provider metadata updated",n.metadataUpdated);const a=anchor("View original source ↗",providerSource(n)||n.url);a.target="_blank";a.rel="noopener noreferrer";parent.append(a);
   if(PROVIDERS[n.provider].adapter==="mediawiki"){parent.append(el("small",PROVIDERS[n.provider].label+" contributors; preview shortened where applicable."),anchor("CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/"))}
+  if(n.provider==="youtube")appendYouTubePlayer(parent,n);
   if(n.provider==="tvmaze")parent.append(anchor("TVmaze attribution and API terms","https://www.tvmaze.com/api"));
   if(n.provider==="gbif"){parent.append(anchor("GBIF citation guidelines","https://www.gbif.org/citation-guidelines"));if(/^[a-f0-9-]{36}$/i.test(n.datasetKey||""))parent.append(anchor("Original checklist dataset","https://www.gbif.org/dataset/"+n.datasetKey))}
   if(n.provider==="europepmc")parent.append(anchor("Europe PMC developer terms","https://europepmc.org/RestfulWebService"));
@@ -293,7 +303,7 @@ function provenance(parent,n){
   if(n.provider==="dnd5e"){parent.append(el("small","This work includes material from the System Reference Document 5.1 by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under CC BY 4.0."),anchor("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/"))}
   const props=el("details");props.append(el("summary","Provider properties · "+(n.properties?.length||0)));for(const p of n.properties||[]){const c=el("div",null,"card");c.append(el("h3",p.property),el("p",p.value));if(p.rank)c.append(el("small","Rank: "+p.rank));if(p.qualifiers&&p.qualifiers!=="{}")c.append(el("small","Qualifiers (bounded preview): "+p.qualifiers));if(p.references&&p.references!=="[]")c.append(el("small","References (bounded preview): "+p.references));props.append(c)}if(n.properties?.length)parent.append(props);
   if(n.previewText)parent.append(heading("Bounded source excerpt"),note("Inert retrieved text, not executed. Open the original for the complete file."),el("pre",n.previewText,"text-preview"));
-  if(can(n,"retrieve"))parent.append(button(externalBusy.has(n.id)?"Retrieving…":n.resourceKind==="file"?"Retrieve file preview":"Retrieve relationships",()=>retrieve(n.id)));
+  if(can(n,"retrieve"))parent.append(button(externalBusy.has(n.id)?"Retrieving…":n.resourceKind==="file"?"Retrieve file preview":n.provider==="youtube"?"Retrieve video metadata and creator":"Retrieve relationships",()=>retrieve(n.id)));
   else{parent.append(note("Link only. Nexus has not fetched or inspected this website."));if(n.provider==="web-link")parent.append(button("Resolve supported resource",()=>resolveLink(n)))}
  }
  if(n.assessment){const a=n.assessment;parent.append(sub("Evidence assessment"),el("p",a.assessment.replaceAll("-"," ")+" · "+a.evidence_kind.replaceAll("-"," ")),el("p",a.scope),el("small","Uncertainty: "+a.uncertainty),el("small",a.review+" · "+a.attribution))}
@@ -467,7 +477,7 @@ function renderGraph(){
  const entryNode=[state.selected,state.focus,ids[0]].find(id=>ids.includes(id));
  for(const id of ids){
   const n=graph.nodes.get(id),p=positions.get(id),c=appearance(n).color,g=svg("g",{transform:"translate("+p.x+" "+p.y+")",class:"graph-node",tabindex:id===entryNode?0:-1,role:"button","aria-label":appearance(n).label+": "+n.label,opacity:matched(id)?1:.22});
-  g.dataset.node=id;g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
+  g.dataset.node=id;g.dataset.icon=nodeIcon(n);g.classList.toggle("preview-new",view.added.includes(id));g.classList.toggle("expanded",state.expanded.includes(id));g.append(svg("title",{},n.label),svg("circle",{r:30,fill:c,"fill-opacity":".12",stroke:c,"stroke-width":1.5,class:"halo"}),svg("circle",{r:21,fill:"#172137",stroke:c,"stroke-width":id===state.focus?2:1.3}),svg("path",{d:ICONS[nodeIcon(n)]||ICONS.file,transform:"translate(-10 -10) scale(.83)",fill:"none",stroke:c,"stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round"}),svg("text",{x:0,y:38,"text-anchor":"middle",class:"node-text"},compact(n.label,31)),svg("text",{x:0,y:51,"text-anchor":"middle",class:"node-type"},n.format||appearance(n).label));
   graphPreview.bind(g,n);if(thumbnailEligible(n))thumbnails.bind(g,n,p);
   g.onclick=ev=>clickNode(id,ev);g.onfocus=()=>{for(const v of layer.querySelectorAll(".graph-node"))v.setAttribute("tabindex",v===g?"0":"-1")};layer.append(g)
  }
