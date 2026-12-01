@@ -18,7 +18,7 @@ try{
   else if(u.pathname.endsWith("/branches/main"))json={commit:{sha:rev}};
   else if(u.pathname.endsWith("/contents"))json=[{type:"dir",name:"docs",path:"docs",sha:"b".repeat(40)}];
   else if(u.pathname.endsWith("/contents/docs"))json=[{type:"file",name:"notes.md",path:"docs/notes.md",sha:"c".repeat(40),size:40}];
-  else if(u.pathname.endsWith("/contents/docs/notes.md"))json={type:"file",path:"docs/notes.md",size:40,sha:"c".repeat(40),encoding:"base64",content:Buffer.from("<script>window.__remoteExecuted=true</script>").toString("base64")};
+  else if(u.pathname.endsWith("/contents/docs/notes.md"))json={type:"file",path:"docs/notes.md",size:76,sha:"c".repeat(40),encoding:"base64",content:Buffer.from("<script>window.__remoteExecuted=true</script>\nhttps://example.org/doc-reference\n").toString("base64")};
   else {unexpected.push(u.href);return route.abort()}
   return route.fulfill({json,headers:{"access-control-allow-origin":"*"}});
  });
@@ -34,6 +34,9 @@ try{
  await page.getByRole("button",{name:"Fit",exact:true}).click();await file.locator("circle").nth(1).click();
  await page.locator("#details").getByRole("button",{name:"Retrieve file preview",exact:true}).click();
  await page.locator("#details .text-preview").waitFor();
+ const reference=page.locator('[data-node="external:web-link:'+encodeURIComponent("https://example.org/doc-reference")+'"]');await reference.waitFor();
+ assert.equal(await reference.getAttribute("data-icon"),"globe");
+ await page.locator("#details").getByText(/Literal reference in retrieved file/).first().waitFor();
  assert.ok((await page.locator("#details .text-preview").innerText()).includes("window.__remoteExecuted"));
  assert.equal(await page.evaluate(()=>window.__remoteExecuted),undefined);
  assert.ok(requests.filter(x=>x.includes("/contents")).every(x=>new URL(x).searchParams.get("ref")===rev));
