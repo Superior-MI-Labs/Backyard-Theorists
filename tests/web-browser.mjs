@@ -7,11 +7,18 @@ let browser;
 try{
  for(let i=0;i<50;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,150))}
  browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
- const page=await browser.newPage(),unexpected=[],requests=[],videoRequests=[];
+ const page=await browser.newPage(),unexpected=[],requests=[],videoRequests=[],televisionRequests=[];
  await page.route("**/*",route=>{
   const u=new URL(route.request().url());if(u.origin===new URL(origin).origin)return route.continue();
   if(u.origin==="https://www.youtube.com"&&u.pathname==="/oembed"){videoRequests.push(u.href);return route.fulfill({json:{type:"video",title:"Fixture video",author_name:"Fixture creator",author_url:"https://www.youtube.com/@fixture",html:"<script>window.__remoteExecuted=true</script>"},headers:{"access-control-allow-origin":"*"}})}
   if(u.origin==="https://www.youtube-nocookie.com"&&u.pathname==="/embed/M7lc1UVf-VE"){videoRequests.push(u.href);return route.fulfill({contentType:"text/html",body:"<!doctype html><title>Fixture player</title>"})}
+  if(u.origin==="https://api.tvmaze.com"){
+   televisionRequests.push(u.href);
+   const show={id:1,name:"Fixture series"},season={id:2,number:1,_links:{show:{href:"https://api.tvmaze.com/shows/1"}}},episode={id:100,name:"Fixture episode",season:1,number:1,runtime:42};
+   const json=u.pathname==="/seasons/2"?season:u.pathname==="/seasons/2/episodes"?[episode]:u.pathname==="/episodes/100"?{...episode,_embedded:{show}}:null;
+   if(json)return route.fulfill({json,headers:{"access-control-allow-origin":"*"}});
+   unexpected.push(u.href);return route.abort();
+  }
   if(u.hostname!=="api.github.com"){unexpected.push(u.href);return route.abort()}
   requests.push(u.href);let json;
   if(u.pathname.toLowerCase()==="/repos/fixture/repository")json={full_name:"Fixture/Repository",id:123,private:false,default_branch:"main",license:{spdx_id:"MIT"}};
@@ -111,6 +118,18 @@ try{
  assert.equal(await details.locator("iframe").getAttribute("src"),"https://www.youtube-nocookie.com/embed/M7lc1UVf-VE");
  await details.getByRole("button",{name:"Close YouTube player",exact:true}).click();assert.equal(await details.locator("iframe").count(),0);
  assert.equal(await page.evaluate(()=>window.__remoteExecuted),undefined);
+ await page.getByRole("button",{name:"Search public sources",exact:true}).click();
+ await graphSearch.getByRole("textbox",{name:"Public website URL"}).fill("https://api.tvmaze.com/seasons/2");
+ await graphSearch.getByRole("button",{name:"Explore public URL",exact:true}).click();
+ const seasonNode=page.locator('[data-node="external:tvmaze:season/2"]');await seasonNode.waitFor();assert.equal(await seasonNode.getAttribute("data-icon"),"folder");
+ assert.equal(televisionRequests.length,1);
+ await details.getByRole("button",{name:"Retrieve relationships",exact:true}).click();
+ const episodeNode=page.locator('[data-node="external:tvmaze:episode/100"]');await episodeNode.waitFor();assert.equal(await episodeNode.getAttribute("data-icon"),"film");
+ assert.equal(televisionRequests.length,2);
+ await page.getByRole("button",{name:"Fit",exact:true}).click();await episodeNode.locator("circle").nth(1).click();
+ await details.getByRole("button",{name:"Retrieve relationships",exact:true}).click();
+ await details.getByText(/Episode of series/).first().waitFor();
+ assert.ok(televisionRequests.includes("https://api.tvmaze.com/episodes/100?embed=show"));
  assert.deepEqual(unexpected,[]);
  console.log("Website browser qualification passed: explicit URL resolution, pinned repository browsing, inert source, link-only isolation");
 }finally{await browser?.close();server.kill()}
