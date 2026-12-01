@@ -231,7 +231,9 @@ test("YouTube aliases share a video identity and retrieval exposes only provider
   const result=await expandProvider(nodes[0].id);
   assert.equal(result.root,nodes[0].id);assert.equal(result.nodes[0].label,"Fixture video");assert.equal(result.nodes[1].resourceKind,"channel");assert.equal(result.edges[0].predicate,"Creator link reported by YouTube");assert.equal(result.truncated,true);
   assert.equal(calls.length,1);assert.equal(calls[0].u.origin,"https://www.youtube.com");assert.equal(calls[0].u.pathname,"/oembed");assert.equal(calls[0].u.searchParams.get("url"),url);assert.equal(calls[0].options.credentials,"omit");
-  assert.ok(!JSON.stringify(result).includes("Never execute"));assert.ok(!JSON.stringify(result).includes("untrusted.example"));
+  const creator=result.nodes[1],creatorGraph=makeGraph({records:{},current:[],sources:{}});creatorGraph.ingest(result);
+ const reopened=await resolvePublicUrl(creator.url);assert.equal(reopened.resourceKind,"channel");creatorGraph.ingest({nodes:[reopened],edges:[]});assert.equal(creatorGraph.nodes.get(creator.id).label,"Fixture creator");assert.equal(creatorGraph.nodes.get(creator.id).resourceKind,"channel");
+ assert.ok(!JSON.stringify(result).includes("Never execute"));assert.ok(!JSON.stringify(result).includes("untrusted.example"));
   const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(result);graph.ingest({nodes:[nodes[0]],edges:[]});assert.equal(graph.nodes.get(nodes[0].id).label,"Fixture video");
   globalThis.fetch=async()=>response({type:"video",title:"Another fixture",author_url:"https://evil.example/@fixture",html:"ignored"});
   const unsafe=await expandProvider("external:youtube:AAAAAAAAAAA");assert.equal(unsafe.edges.length,0);
@@ -242,7 +244,7 @@ test("YouTube aliases share a video identity and retrieval exposes only provider
 
 test("retrieved public file references become inert bounded link nodes with revision and offset",async()=>{
  const rev="a".repeat(40),id="external:github:file/fixture/repository/"+rev+"/references.md";
- const body="See https://example.org/reference and 10.1234/example.\nhttps://example.org/reference\nhttps://example.org/?token=secret\nhttps://127.0.0.1/private\nhttps://example.org/page#private\n";
+ const body="See https://example.org/reference and 10.1234/example.\nhttps://example.org/reference\nhttps://example.org/?token=secret\nhttps://127.0.0.1/private\nhttps://example.org/page#private\nhttps://www.youtube.com/watch?v=M7lc1UVf-VE\nhttps://youtu.be/M7lc1UVf-VE\nhttps://www.youtube.com/watch?v=M7lc1UVf-VE&token=secret\nhttps://www.youtube.com/@fixture\n";
  const original=globalThis.fetch,calls=[];
  globalThis.fetch=async(url,options)=>{
   const u=new URL(url);calls.push(u);
@@ -251,11 +253,11 @@ test("retrieved public file references become inert bounded link nodes with revi
  };
  try{
   const b=await expandProvider(id);
-  assert.equal(b.root,id);assert.equal(b.nodes[0].previewText,body);assert.equal(b.edges.length,2);
-  assert.ok(b.nodes.slice(1).every(n=>n.provider==="web-link"));
+  assert.equal(b.root,id);assert.equal(b.nodes[0].previewText,body);assert.equal(b.edges.length,4);
+  assert.equal(b.nodes.filter(n=>n.provider==="youtube").length,1);assert.ok(b.nodes.some(n=>n.id==="external:youtube:M7lc1UVf-VE"));assert.ok(b.nodes.some(n=>n.resourceKind==="channel"&&n.provider==="web-link"));
   assert.ok(b.nodes.some(n=>n.url==="https://example.org/reference"));assert.ok(b.nodes.some(n=>n.url==="https://doi.org/10.1234/example"));
   assert.ok(b.edges.every(e=>e.predicate==="Literal reference in retrieved file"&&e.revision===rev&&e.source===providerSource(b.nodes[0])&&Number.isSafeInteger(e.referenceOffset)));
   assert.ok(!JSON.stringify(b.edges).includes("token=secret"));assert.ok(calls.every(u=>u.origin==="https://api.github.com"));
-  const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(b);assert.equal(graph.neighbors(id).length,2);
+  const graph=makeGraph({records:{},current:[],sources:{}});graph.ingest(b);assert.equal(graph.neighbors(id).length,4);
  }finally{globalThis.fetch=original}
 });
