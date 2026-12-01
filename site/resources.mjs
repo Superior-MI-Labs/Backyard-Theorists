@@ -1,4 +1,5 @@
 // Read-only session resources. Files stay in memory; no upload, persistent handle or network call.
+import {CONTENT_BYTES} from "./content.mjs";
 export const LOCAL_LIMIT=1000;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const isLocalId=id=>typeof id==="string"&&/^local:[a-f0-9-]{36}:[0-9]+$/i.test(id)&&uuid.test(id.split(":")[1]);
@@ -81,6 +82,23 @@ export function localCollection(files,{directory=false,collection=crypto.randomU
   handles.set(n.id,f);connect(parent,n);
  }
  return {collection,root:root.id,nodes,edges,handles};
+}
+// Explicit user-pasted text is an ordinary private text resource, not a trusted browser capture.
+// Keep its source label separate from file names and never interpret its text as instructions.
+export function selectedTextCollection(title,text,{collection=crypto.randomUUID()}={}){
+ if(typeof title!=="string"||!title.trim()||title.length>180||/[\x00-\x1f\x7f]/.test(title))throw Error("Enter a source label of up to 180 characters");
+ if(typeof text!=="string"||!text.trim()||text.length>CONTENT_BYTES)throw Error("Enter nonempty selected text within the 128 KiB limit");
+ const blob=new Blob([text],{type:"text/plain"});
+ if(blob.size>CONTENT_BYTES)throw Error("Selected text exceeds 128 KiB UTF-8");
+ const file=Object.assign(blob,{name:"Selection.txt",lastModified:0});
+ const batch=localCollection([file],{collection});
+ batch.nodes[0].label=title.trim();
+ batch.nodes[0].description="User-pasted source selection · origin not verified";
+ batch.nodes[1].description="User-pasted text · "+blob.size+" bytes · origin not verified";
+ batch.nodes[1].source="User-pasted selection; source label supplied by user, not independently verified";
+ batch.edges[0].source="Explicit user-pasted selection";
+ batch.edges[0].attribution="User-provided text";
+ return batch;
 }
 export function previewBlob(file,node){
  if(!file||!node?.mime)throw Error("No safe preview available");
