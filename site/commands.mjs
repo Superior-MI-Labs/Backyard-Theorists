@@ -1,7 +1,7 @@
 // Public read-only command boundary. Never return graph objects or private workspace state.
 import {isLocalId} from "./resources.mjs";
 import {resourceCapabilities} from "./capabilities.mjs";
-import {PROVIDERS,parseExternal,searchProvider,expandProvider,retrievedExcerpt,providerSource,providerOperations} from "./providers.mjs";
+import {parseExternal,searchProvider,expandProvider,retrievedExcerpt,providerSource,providerOperations} from "./providers.mjs";
 const clip=(v,n=600)=>typeof v==="string"?v.slice(0,n):"";
 export const publicNode=n=>!!n&&!n.local&&!isLocalId(n.id)&&n.visibility!=="session-private";
 const publicEdge=e=>e&&["structural","explicit","external","discovered"].includes(e.origin);
