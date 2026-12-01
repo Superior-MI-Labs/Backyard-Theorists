@@ -1,4 +1,5 @@
 // Public, read-only provider registry. Remote content is untrusted text, never HTML.
+import {referenceMentions} from "./content.mjs";
 const agent="BackyardTheorists/1.0 (https://github.com/Superior-MI-Labs/Backyard-Theorists)";
 const MAX_BYTES=2*1024*1024,MAX_RESULTS=12,MAX_NEIGHBORS=20,MAX_CACHE=80;
 const cache=new Map(),pending=new Map(),lastRequest=new Map(),providerQueues=new Map();
@@ -380,7 +381,21 @@ export async function expandProvider(id){
    if(Number.isSafeInteger(data.size)&&data.size<=65536&&data.encoding==="base64"&&typeof data.content==="string"&&data.content.length<=100000&&/\.(?:md|txt|json|ya?ml|py|js|mjs|ts|css|html|xml|csv|rs|go|c|h|cpp|java|sh)$/i.test(data.path)){
     try{const bytes=Uint8Array.from(atob(data.content.replace(/\s/g,"")),c=>c.charCodeAt(0)),decoded=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(!decoded.includes("\u0000")){root.previewText=decoded.slice(0,12000);root.previewPartial=decoded.length>12000}}catch{}
    }
-   return {root:id,nodes,edges,truncated:!root.previewText||data.size>12000}
+   // Literal mentions in the exact retrieved excerpt become inert locators, not fetched targets.
+   // Never normalize a query-bearing URL into an apparently public destination.
+   const seen=new Set();
+   const refs=referenceMentions(root.previewText||"");
+   let omitted=false;
+   for(const ref of refs){
+    const candidate=doi(ref.value)?("https://doi.org/"+ref.value):ref.value;
+    const url=webUrl(candidate);if(!url||!webKey(encodeURIComponent(url))||url===providerSource(root))continue;
+    if(seen.has(url))continue;
+    if(edges.length>=MAX_NEIGHBORS){omitted=true;break}
+    seen.add(url);
+    const n=webNode(url);
+    nodes.push(n);edges.push(link(id,n.id,"Literal reference in retrieved file",providerSource(root),{revision:root.revision,referenceOffset:ref.offset,referenceKind:"literal-mention"}));
+   }
+   return {root:id,nodes,edges,truncated:!root.previewText||root.previewPartial===true||refs.length>=24||omitted}
   }
   if(!Array.isArray(data))throw Error("Directory unavailable");
   for(const entry of data.slice(0,MAX_NEIGHBORS)){const prefix=path.length?path.map(decodeURIComponent).join("/")+"/":"";if(typeof entry.path!=="string"||!entry.path.startsWith(prefix)||entry.path.slice(prefix.length).includes("/"))continue;const n=githubChild(owner,repo,commit,entry);if(!n)continue;nodes.push(n);edges.push(link(id,n.id,"Repository contains",githubSource(key),{revision:commit}))}
