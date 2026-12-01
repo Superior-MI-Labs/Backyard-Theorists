@@ -65,8 +65,8 @@ export function contextualInvestigationIdeas(graph,ids){
   }
  }
  const coverage=nodes.map(n=>commands.execute("nexus_connections",{id:n.id}));
- if(coverage.some(c=>c.items.length===0||c.partial)){
-  add("Check information coverage","Identify gaps or limits in the currently indexed sources and relationships. Suggest specific additional evidence to seek, without treating missing indexed information as proof of absence.",coverage.some(c=>c.partial)?"At least one relationship response is bounded.":"At least one selected resource has no indexed public connections.");
+ if(coverage.some(c=>c.items.length===0||c.partial||["link-only","not-expanded","provider-partial"].includes(c.coverage?.state))){
+  add("Check information coverage","Identify gaps or limits in the currently indexed sources and relationships. Suggest specific additional evidence to seek, without treating missing indexed information as proof of absence.",coverage.some(c=>c.coverage?.state==="link-only"||c.coverage?.state==="not-expanded")?"At least one source has not been expanded.":coverage.some(c=>c.partial||c.coverage?.state==="provider-partial")?"At least one relationship response is bounded or provider-partial.":"At least one selected resource has no indexed public connections.");
  }else{
   add("Trace source provenance","Trace the selected resources to their available sources and distinguish direct evidence from provider-reported, structural or inferred links.","Indexed connections are not necessarily evidence.");
  }
