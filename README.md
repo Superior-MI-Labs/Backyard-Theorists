@@ -20,6 +20,8 @@ npm install --no-save --package-lock=false --ignore-scripts --omit=optional pdfj
 python3 pipeline/vendor_pdf.py
 python3 -m http.server 8000 --directory dist
 ```
+The [RS1 attachment persistence experiment](docs/ATTACHMENT-PERSISTENCE-EXPERIMENT.md) exercises synthetic, disposable local storage only; no real files, account connections, runtime upload or changes to the public site.
+
 Canonical records: knowledge/publications/<version-id>/record.json. Approved assets live beside records. Site and indexes are generated; do not hand-edit them. See docs/ARCHITECTURE.md and docs/INTAKE.md. Configure Settings → Pages → Source → GitHub Actions to deploy. The published URRT archive and Knowledge Foundation are live. The repository path is retained to preserve permanent Pages citations; see docs/NEXUS.md.
 
 ## Connect external AI clients (public read-only MCP)
